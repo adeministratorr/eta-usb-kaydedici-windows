@@ -46,16 +46,37 @@ QLineEdit, QComboBox {
     border-radius: 6px;
     padding: 8px;
     background-color: white;
+    color: #212121;
     selection-background-color: #1E88E5;
+    selection-color: white;
 }
 QLineEdit:focus, QComboBox:focus {
     border: 1px solid #1E88E5;
+}
+
+QComboBox QAbstractItemView {
+    background-color: white;
+    color: #212121;
+    border: 1px solid #BDBDBD;
+    border-radius: 6px;
+    selection-background-color: #1E88E5;
+    selection-color: white;
+    padding: 4px;
+}
+QComboBox QAbstractItemView::item:hover {
+    background-color: #E3F2FD;
+    color: #1565C0;
+}
+QComboBox QAbstractItemView::item:selected {
+    background-color: #1E88E5;
+    color: white;
 }
 
 QTextEdit {
     border: 1px solid #BDBDBD;
     border-radius: 6px;
     background-color: white;
+    color: #212121;
     padding: 6px;
 }
 

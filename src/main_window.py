@@ -41,6 +41,7 @@ import virus_cleaner
 import otp_manager
 import sungur_client
 import dpapi_win
+import theme_manager
 
 
 class Worker(QThread):
@@ -254,14 +255,17 @@ class EbaLoginDialog(QDialog):
         layout.setSpacing(8)
 
         # Ust Baslik ve Yenile Butonu
+        _is_dark = theme_manager.is_dark_mode()
+        _c = theme_manager.get_status_colors(_is_dark)
+
         top_bar = QHBoxLayout()
         header_vbox = QVBoxLayout()
         head = QLabel("EBA Girişi")
-        head.setStyleSheet("font-size: 15px; font-weight: bold; color: #1565C0;")
+        head.setObjectName("dialogTitle")
         header_vbox.addWidget(head)
 
         sub = QLabel("Aşağıdaki pencereden EBA Hesabınıza giriş yapınız:")
-        sub.setStyleSheet("color: #424242; font-size: 12px;")
+        sub.setObjectName("subTitle")
         header_vbox.addWidget(sub)
         top_bar.addLayout(header_vbox, 1)
 
@@ -276,17 +280,17 @@ class EbaLoginDialog(QDialog):
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setFixedHeight(3)
         self.progress_bar.setTextVisible(False)
-        self.progress_bar.setStyleSheet("QProgressBar { border: none; background-color: #E0E0E0; } "
-                                       "QProgressBar::chunk { background-color: #1565C0; }")
+        self.progress_bar.setStyleSheet(f"QProgressBar {{ border: none; background-color: {_c['progress_bg']}; }} "
+                                       f"QProgressBar::chunk {{ background-color: {_c['primary']}; }}")
         layout.addWidget(self.progress_bar)
 
         # Hata Bildirim Seridi (Sayfa baglanti hatasi verirse gorunur)
         self.error_banner = QWidget(self)
-        self.error_banner.setStyleSheet("background-color: #FFEBEE; border: 1px solid #FFCDD2; border-radius: 4px; padding: 6px;")
+        self.error_banner.setStyleSheet(f"background-color: {_c['banner_bg']}; border: 1px solid {_c['banner_border']}; border-radius: 4px; padding: 6px;")
         err_layout = QHBoxLayout(self.error_banner)
         err_layout.setContentsMargins(8, 4, 8, 4)
         self.lbl_error = QLabel("⚠️ EBA Giriş Sayfası yüklenemedi. Lütfen internet bağlantınızı kontrol ediniz.", self.error_banner)
-        self.lbl_error.setStyleSheet("color: #C62828; font-weight: bold; font-size: 11px;")
+        self.lbl_error.setStyleSheet(f"color: {_c['banner_fg']}; font-weight: bold; font-size: 11px;")
         err_layout.addWidget(self.lbl_error, 1)
         self.btn_retry = QPushButton("🔄 Yeniden Dene", self.error_banner)
         self.btn_retry.clicked.connect(self._do_reload)
@@ -303,11 +307,11 @@ class EbaLoginDialog(QDialog):
                 "pip install --force-reinstall PySide6"
             )
             msg.setWordWrap(True)
-            msg.setStyleSheet("color: #C62828; padding: 16px; font-size: 12px;")
+            msg.setStyleSheet(f"color: {_c['err']}; padding: 16px; font-size: 12px;")
             layout.addWidget(msg, 1)
-            btns = QDialogButtonBox(QDialogButtonBox.Close)
-            btns.rejected.connect(self.reject)
-            layout.addWidget(btns)
+            btn_close = QPushButton("Kapat")
+            btn_close.clicked.connect(self.reject)
+            layout.addWidget(btn_close)
             return
 
         # WebEngine Gorunumu (view'in kendi sayfasi ve profili uzerinden yapilandirma)
@@ -436,7 +440,7 @@ class SungurSettingsDialog(QDialog):
         layout = QVBoxLayout(self)
 
         title = QLabel("⚙️ ETAP Sungur Sunucu Yapılandırması")
-        title.setStyleSheet("font-size: 14px; font-weight: bold; color: #1565C0;")
+        title.setObjectName("dialogTitle")
         layout.addWidget(title)
 
         desc = QLabel(
@@ -446,7 +450,7 @@ class SungurSettingsDialog(QDialog):
             "Ayarlar 'sungur.ini' dosyasında DPAPI ile güvenle saklanır."
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color: #616161; font-size: 11px;")
+        desc.setObjectName("descText")
         layout.addWidget(desc)
 
         form = QFormLayout()
@@ -524,7 +528,8 @@ class SungurSettingsDialog(QDialog):
             self.settings.setValue("candidate_ips", custom_cands)
             self.settings.sync()
 
-        self.lbl_status.setStyleSheet("color: #1565C0;")
+        _c = theme_manager.get_status_colors(theme_manager.is_dark_mode())
+        self.lbl_status.setStyleSheet(f"color: {_c['info']};")
         self.lbl_status.setText("Ağdaki Sungur sunucusu taranıyor (UDP 7889 & 8443, 8080, 443)...")
         self.btn_discover.setEnabled(False)
         self.btn_test.setEnabled(False)
@@ -540,22 +545,24 @@ class SungurSettingsDialog(QDialog):
         self.btn_discover.setEnabled(True)
         self.btn_test.setEnabled(True)
         self._disc_worker = None
+        _c = theme_manager.get_status_colors(theme_manager.is_dark_mode())
         if ok and result and isinstance(result, dict):
             found_url = result.get("url", "")
             proto = result.get("protocol", "http").upper()
             port = result.get("port")
             source = "UDP Beacon/Probe" if result.get("source") == "udp_discovery" else "TCP Port Taraması"
             self.ed_url.setText(found_url)
-            self.lbl_status.setStyleSheet("color: #2E7D32; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {_c['ok']}; font-weight: bold;")
             self.lbl_status.setText(f"✓ Sungur sunucusu bulundu: {found_url} (Port: {port} {proto}, {source})")
         else:
-            self.lbl_status.setStyleSheet("color: #E65100; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {_c['warn']}; font-weight: bold;")
             self.lbl_status.setText("○ Ağda aktif Sungur sunucusu bulunamadı. Lütfen sunucunun açık ve aynı yerel ağda olduğundan emin olun.")
 
     def _do_test(self):
         url = self.ed_url.text().strip() or sungur_client.DEFAULT_SUNGUR_URL
         token = self.ed_token.text().strip()
-        self.lbl_status.setStyleSheet("color: #1565C0;")
+        _c = theme_manager.get_status_colors(theme_manager.is_dark_mode())
+        self.lbl_status.setStyleSheet(f"color: {_c['info']};")
         self.lbl_status.setText("Sungur sunucusu test ediliyor...")
         self.btn_test.setEnabled(False)
         QApplication.processEvents()
@@ -563,10 +570,10 @@ class SungurSettingsDialog(QDialog):
         ok, msg, _ = sungur_client.check_sungur_connection(url, token)
         self.btn_test.setEnabled(True)
         if ok:
-            self.lbl_status.setStyleSheet("color: #2E7D32; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {_c['ok']}; font-weight: bold;")
             self.lbl_status.setText(f"✓ {msg}")
         else:
-            self.lbl_status.setStyleSheet("color: #C62828; font-weight: bold;")
+            self.lbl_status.setStyleSheet(f"color: {_c['err']}; font-weight: bold;")
             self.lbl_status.setText(f"✗ {msg}")
 
     def _do_save(self):
@@ -595,6 +602,7 @@ class MainWindow(QMainWindow):
         self.usb = None  # secili cihaz (usb_select sayfasindan gelir)
         self.devices = []
         self._worker = None  # calisan arka plan iscisi (tek seferde bir tane)
+        self._theme_is_dark = theme_manager.is_dark_mode()
         try:
             self._usb_timer = QTimer(self)
             self._usb_timer.setInterval(2000)
@@ -669,6 +677,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.page_otp)        # 4: otp
 
         footer = QLabel("Orijinal Pardus uygulamasından Selçuklu MTAL Bilişim Teknolojileri Alanı tarafından uyarlanmıştır.")
+        footer.setObjectName("footerText")
         footer.setAlignment(Qt.AlignCenter)
         outer.addWidget(footer)
 
@@ -680,9 +689,25 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    def apply_theme_colors(self, is_dark: bool):
+        """Update dynamic status label colors when theme changes."""
+        try:
+            self._theme_is_dark = is_dark
+            c = theme_manager.get_status_colors(is_dark)
+            if hasattr(self, "lbl_otp_status"):
+                if not hasattr(self, "btn_otp") or not self.btn_otp.isEnabled():
+                    self.lbl_otp_status.setStyleSheet(f"color: {c['muted']}; font-size: 11px;")
+                else:
+                    self.lbl_otp_status.setStyleSheet(f"color: {c['ok']}; font-size: 11px; font-weight: bold;")
+            if hasattr(self, "lbl_sungur_status") and self.lbl_sungur_status.text():
+                pass  # Kept on next check/event
+        except Exception:
+            pass
+
     # --- sayfa kurucular (orijinal glade sirasiyla) ---
     def _title(self, text):
         lbl = QLabel(text)
+        lbl.setObjectName("pageTitle")
         f = QFont()
         f.setBold(True)
         f.setPointSize(14)
@@ -701,6 +726,7 @@ class MainWindow(QMainWindow):
             lay.addWidget(logo)
         lay.addWidget(self._title("ETA USB Kaydedici"))
         sub = QLabel("Yapmak istediğiniz işlemi seçiniz:")
+        sub.setObjectName("subTitle")
         sub.setAlignment(Qt.AlignCenter)
         lay.addWidget(sub)
         row = QHBoxLayout()
@@ -720,9 +746,10 @@ class MainWindow(QMainWindow):
         self.btn_otp.clicked.connect(self.on_btn_otp_clicked)
         row_otp.addWidget(self.btn_otp)
 
+        _c = theme_manager.get_status_colors(self._theme_is_dark)
         self.lbl_otp_status = QLabel("○ Sungur bağlantısı kontrol ediliyor...")
         self.lbl_otp_status.setAlignment(Qt.AlignCenter)
-        self.lbl_otp_status.setStyleSheet("color: #757575; font-size: 11px;")
+        self.lbl_otp_status.setStyleSheet(f"color: {_c['muted']}; font-size: 11px;")
         row_otp.addWidget(self.lbl_otp_status)
         lay.addLayout(row_otp)
         lay.addWidget(self._sep())
@@ -1018,11 +1045,10 @@ class MainWindow(QMainWindow):
     def _show_report(self, rows):
         """Bakim sonuclarini renkli gosterir. rows: [(tur, metin)];
         tur: ok/err/warn/info/head. Metinler aynidir, yalnizca renklenir."""
-        colors = {"ok": "#2E7D32", "err": "#C62828", "warn": "#E65100",
-                  "info": "#1565C0", "head": "#212121"}
+        colors = theme_manager.get_status_colors(self._theme_is_dark)
         parts = []
         for kind, text in rows:
-            c = colors.get(kind, "#212121")
+            c = colors.get(kind, colors["head"])
             bold = "font-weight:bold;" if kind in ("ok", "err", "head") else ""
             parts.append(
                 f'<div style="color:{c};{bold}">{html.escape(str(text))}</div>')
@@ -1032,14 +1058,38 @@ class MainWindow(QMainWindow):
             self.out.setPlainText("\n".join(t for _, t in rows))
 
     def ask(self, title, text):
-        return QMessageBox.question(self, title, text,
-                                    QMessageBox.Ok | QMessageBox.Cancel) == QMessageBox.Ok
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setIcon(QMessageBox.Question)
+        btn_ok = box.addButton("Tamam", QMessageBox.AcceptRole)
+        btn_cancel = box.addButton("İptal", QMessageBox.RejectRole)
+        box.setDefaultButton(btn_ok)
+        box.exec()
+        return box.clickedButton() == btn_ok
+
+    def ask_yes_no(self, title, text, default_yes=True):
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setIcon(QMessageBox.Question)
+        btn_yes = box.addButton("Evet", QMessageBox.YesRole)
+        btn_no = box.addButton("Hayır", QMessageBox.NoRole)
+        box.setDefaultButton(btn_yes if default_yes else btn_no)
+        box.exec()
+        return box.clickedButton() == btn_yes
 
     def info(self, title, msg, action="", detail=""):
         full = msg + (f"\n\nNe yapmalıyım: {action}" if action else "")
         if detail:
             full += f"\n\nDetay: {detail}"
-        QMessageBox.information(self, title, full)
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setText(full)
+        box.setIcon(QMessageBox.Information)
+        btn_ok = box.addButton("Tamam", QMessageBox.AcceptRole)
+        box.setDefaultButton(btn_ok)
+        box.exec()
 
     def show_about(self):
         box = QMessageBox(self)
@@ -1054,6 +1104,8 @@ class MainWindow(QMainWindow):
         pix = QPixmap(app_asset("logo.png"))
         if not pix.isNull():
             box.setIconPixmap(pix.scaled(64, 64, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        btn_ok = box.addButton("Tamam", QMessageBox.AcceptRole)
+        box.setDefaultButton(btn_ok)
         box.exec()
 
     def show_sungur_settings(self):
@@ -1078,15 +1130,12 @@ class MainWindow(QMainWindow):
         home_fb = os.path.join(os.path.expanduser("~"), "1.credentials")
         if os.path.exists(home_fb):
             self._credentials_cleanup_prompted = True
-            ans = QMessageBox.question(
-                self,
+            if self.ask_yes_no(
                 "Geçici Dosya Temizliği",
                 "Ev dizininde ('~/1.credentials') daha önce USB oluşturulurken kaydedilmiş geçici kimlik dosyası bulundu.\n\n"
                 "Bu dosya şifrelenmiş EBA kimlik bilgilerinizi içerir ve ortak bilgisayarlarda güvenlik riski oluşturabilir.\n\n"
-                "USB belleğinize kopyaladıysanız, güvenlik nedeniyle bu geçici dosya silinsin mi?",
-                QMessageBox.Yes | QMessageBox.No
-            )
-            if ans == QMessageBox.Yes:
+                "USB belleğinize kopyaladıysanız, güvenlik nedeniyle bu geçici dosya silinsin mi?"
+            ):
                 try:
                     os.remove(home_fb)
                     self.log("Ev dizinindeki sahipsiz '1.credentials' dosyası temizlendi.")
@@ -1109,10 +1158,11 @@ class MainWindow(QMainWindow):
 
     def _on_sungur_availability_done(self, ok, is_online):
         self._sungur_probe_worker = None
+        c = theme_manager.get_status_colors(self._theme_is_dark)
         if ok and is_online:
             self.btn_otp.setEnabled(True)
             self.btn_otp.setToolTip("Sungur sunucusu aktif. Okul tahtalarına dinamik OTP tanımlayabilirsiniz.")
-            self.lbl_otp_status.setStyleSheet("color: #2E7D32; font-size: 11px; font-weight: bold;")
+            self.lbl_otp_status.setStyleSheet(f"color: {c['ok']}; font-size: 11px; font-weight: bold;")
             self.lbl_otp_status.setText("● Okul ağı aktif — Sungur sunucusuna bağlandı")
         else:
             self.btn_otp.setEnabled(False)
@@ -1120,7 +1170,7 @@ class MainWindow(QMainWindow):
                 "Okul yerel ağında Sungur sunucusuna ulaşılamadı.\n"
                 "Tahtalara OTP tanımlamak için okulun yerel ağına bağlı olmalısınız."
             )
-            self.lbl_otp_status.setStyleSheet("color: #C62828; font-size: 11px;")
+            self.lbl_otp_status.setStyleSheet(f"color: {c['muted']}; font-size: 11px;")
             self.lbl_otp_status.setText("○ Sungur bulunamadı (Bu özellik yalnızca okul yerel ağında kullanılabilir)")
 
     # --- start sayfasi ---
@@ -1218,16 +1268,17 @@ class MainWindow(QMainWindow):
             return
         # EBA girisine sokmadan bastan ele: seri/format/yazilabilirlik burada belli olsun
         ok, title, msg = usb_manager_win.preflight(dev)
+        c = theme_manager.get_status_colors(self._theme_is_dark)
         if not ok:
             try:
-                self.lbl_usb_warn.setStyleSheet("color: #C62828;")
+                self.lbl_usb_warn.setStyleSheet(f"color: {c['err']};")
             except Exception:
                 pass
             self.lbl_usb_warn.setText(f"{title}: {msg}")
             self.btn_select_usb.setEnabled(False)
         else:
             try:
-                self.lbl_usb_warn.setStyleSheet("color: #2E7D32; font-weight: bold;")
+                self.lbl_usb_warn.setStyleSheet(f"color: {c['ok']}; font-weight: bold;")
             except Exception:
                 pass
             self.lbl_usb_warn.setText(self._ready_badge(dev))
@@ -1453,8 +1504,16 @@ class MainWindow(QMainWindow):
             return devs[0]
         items = [f"{d.get('label')} — {d.get('mountpoint')} [{d.get('serial')}] ({d.get('fstype')})"
                  for d in devs]
-        item, ok = QInputDialog.getItem(self, "USB seçin", "USB:", items, 0, False)
-        if not ok:
+        dlg = QInputDialog(self)
+        dlg.setWindowTitle("USB seçin")
+        dlg.setLabelText("USB:")
+        dlg.setComboBoxItems(items)
+        dlg.setOkButtonText("Tamam")
+        dlg.setCancelButtonText("İptal")
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        item = dlg.textValue()
+        if not item or item not in items:
             return None
         return devs[items.index(item)]
 
@@ -1494,14 +1553,12 @@ class MainWindow(QMainWindow):
         # Check and cleanup temporary ~/1.credentials if it was left behind
         home_fb = os.path.join(os.path.expanduser("~"), "1.credentials")
         if os.path.exists(home_fb):
-            del_fb = QMessageBox.question(
-                self,
+            if self.ask_yes_no(
                 "Geçici Dosya Temizliği",
                 "Ev dizininde '1.credentials' dosyası bulundu.\n\n"
                 "USB doğrulaması yapıldığına göre, güvenlik riski oluşturan bu geçici dosya silinsin mi?",
-                QMessageBox.Yes | QMessageBox.No
-            )
-            if del_fb == QMessageBox.Yes:
+                default_yes=False
+            ):
                 try:
                     os.remove(home_fb)
                     self.log("Ev dizinindeki geçici 1.credentials silindi.")
@@ -1618,15 +1675,12 @@ class MainWindow(QMainWindow):
 
         has_machine = bool(scan.get("run_machine") or scan.get("startup_machine"))
         if has_machine and not virus_cleaner.is_admin():
-            elevate_choice = QMessageBox.question(
-                self,
+            if self.ask_yes_no(
                 "Yönetici İzni Gerekli",
                 "Makine-geneli (HKLM veya Ortak Başlangıç) virüs kalıntıları tespit edildi.\n\n"
                 "Bunların temizlenebilmesi için Yönetici (UAC) yetkisi gerekmektedir.\n\n"
-                "Uygulama Yönetici Olarak yeniden başlatılsın mı?",
-                QMessageBox.Yes | QMessageBox.No
-            )
-            if elevate_choice == QMessageBox.Yes:
+                "Uygulama Yönetici Olarak yeniden başlatılsın mı?"
+            ):
                 virus_cleaner.ensure_admin()
                 return
 
@@ -1708,7 +1762,8 @@ class MainWindow(QMainWindow):
             self.settings.setValue("sungur_token", enc_token)
         self.settings.sync()
 
-        self.lbl_sungur_status.setStyleSheet("color: #1565C0;")
+        c = theme_manager.get_status_colors(self._theme_is_dark)
+        self.lbl_sungur_status.setStyleSheet(f"color: {c['info']};")
         self.lbl_sungur_status.setText("Sungur sunucusu test ediliyor...")
         self.btn_sungur_test.setEnabled(False)
 
@@ -1717,17 +1772,18 @@ class MainWindow(QMainWindow):
     def _on_sungur_test_done(self, ok, payload):
         self._bg_done()
         self.btn_sungur_test.setEnabled(True)
+        c = theme_manager.get_status_colors(self._theme_is_dark)
         if not ok:
-            self.lbl_sungur_status.setStyleSheet("color: #C62828; font-weight: bold;")
+            self.lbl_sungur_status.setStyleSheet(f"color: {c['err']}; font-weight: bold;")
             self.lbl_sungur_status.setText(f"Bağlantı Hatası: {payload}")
             return
 
         conn_ok, msg, drift_data = payload
         if conn_ok:
-            self.lbl_sungur_status.setStyleSheet("color: #2E7D32; font-weight: bold;")
+            self.lbl_sungur_status.setStyleSheet(f"color: {c['ok']}; font-weight: bold;")
             self.lbl_sungur_status.setText(f"✓ {msg}")
         else:
-            self.lbl_sungur_status.setStyleSheet("color: #C62828; font-weight: bold;")
+            self.lbl_sungur_status.setStyleSheet(f"color: {c['err']}; font-weight: bold;")
             self.lbl_sungur_status.setText(f"✗ {msg}")
 
     def deploy_otp(self, dry_run=False):
@@ -1830,13 +1886,29 @@ def run():
         pass
     app = QApplication(sys.argv)
     app.setWindowIcon(app_icon())
+
+    # Load Turkish translation for standard Qt widgets/dialogs
     try:
-        qss_path = app_asset("eta.qss")
-        with open(qss_path, encoding="utf-8") as f:
-            app.setStyleSheet(f.read())
+        from PySide6.QtCore import QTranslator, QLibraryInfo
+        tr_dir = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        for qm_name in ("qtbase_tr", "qt_tr"):
+            trans = QTranslator(app)
+            if trans.load(qm_name, tr_dir):
+                app.installTranslator(trans)
     except Exception:
         pass
+
+    # Apply modern theme (automatically detects Dark/Light mode)
+    theme_manager.apply_theme(app)
+
     w = MainWindow()
+
+    # Dynamic theme change support (when OS toggles Dark/Light mode)
+    theme_manager.setup_theme_listener(
+        app,
+        lambda: theme_manager.apply_theme(app, w)
+    )
+
     w.show()
     sys.exit(app.exec())
 

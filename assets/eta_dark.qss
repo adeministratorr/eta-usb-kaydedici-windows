@@ -1,0 +1,179 @@
+/* ETA USB Kaydedici - Koyu Tema (Pardus / MEB Kurumsal) */
+
+QMainWindow, QDialog {
+    background-color: #1E1E1E;
+    color: #E0E0E0;
+}
+
+QWidget {
+    color: #E0E0E0;
+}
+
+/* Tipografi */
+QLabel {
+    color: #E0E0E0;
+}
+QLabel#pageTitle, QLabel#dialogTitle {
+    font-size: 15px;
+    font-weight: bold;
+    color: #64B5F6;
+}
+QLabel#subTitle {
+    font-size: 12px;
+    color: #B0BEC5;
+}
+QLabel#descText {
+    font-size: 11px;
+    color: #B0BEC5;
+}
+QLabel#footerText {
+    font-size: 11px;
+    color: #B0BEC5;
+}
+
+/* Ana Butonlar */
+QPushButton {
+    background-color: #1E88E5;
+    color: #FFFFFF;
+    border: none;
+    border-radius: 6px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 18px;
+    padding-right: 18px;
+}
+QPushButton:hover {
+    background-color: #42A5F5;
+}
+QPushButton:pressed {
+    background-color: #1565C0;
+}
+QPushButton:disabled {
+    background-color: #383838;
+    color: #757575;
+}
+QPushButton:focus {
+    border: 2px solid #90CAF9;
+}
+
+/* Tehlikeli Buton: EBA Hesabından Sil */
+QPushButton#btnDelete {
+    background-color: #D32F2F;
+    color: #FFFFFF;
+}
+QPushButton#btnDelete:hover {
+    background-color: #E53935;
+}
+QPushButton#btnDelete:pressed {
+    background-color: #B71C1C;
+}
+QPushButton#btnDelete:disabled {
+    background-color: #383838;
+    color: #757575;
+}
+
+/* Giriş Alanları: QLineEdit ve QComboBox */
+QLineEdit, QComboBox {
+    border: 1px solid #4D4D4D;
+    border-radius: 6px;
+    padding: 8px;
+    background-color: #2D2D2D;
+    color: #FFFFFF;
+    selection-background-color: #1E88E5;
+    selection-color: #FFFFFF;
+}
+QLineEdit:focus, QComboBox:focus {
+    border: 1px solid #42A5F5;
+}
+QLineEdit:disabled, QComboBox:disabled {
+    background-color: #222222;
+    color: #757575;
+    border: 1px solid #333333;
+}
+
+/* QComboBox Açılır Menü ve Liste */
+QComboBox {
+    padding-right: 28px;
+}
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 26px;
+    border-left: 1px solid #4D4D4D;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    background-color: #262626;
+}
+QComboBox::drop-down:hover {
+    background-color: #333333;
+}
+QComboBox::down-arrow {
+    width: 12px;
+    height: 12px;
+}
+
+/* QComboBox Açılan Liste */
+QComboBox QAbstractItemView {
+    border: 1px solid #4D4D4D;
+    border-radius: 6px;
+    padding: 4px;
+    background-color: #2D2D2D;
+    color: #FFFFFF;
+    selection-background-color: #1E88E5;
+    selection-color: #FFFFFF;
+    outline: 0px;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: #FFFFFF;
+}
+QComboBox QAbstractItemView::item:hover {
+    background-color: #3D3D3D;
+    color: #FFFFFF;
+}
+QComboBox QAbstractItemView::item:selected {
+    background-color: #1E88E5;
+    color: #FFFFFF;
+}
+
+/* Çıktı / Konsol Alanı */
+QTextEdit {
+    border: 1px solid #4D4D4D;
+    border-radius: 6px;
+    background-color: #252526;
+    color: #E0E0E0;
+    padding: 6px;
+    selection-background-color: #1E88E5;
+    selection-color: #FFFFFF;
+}
+
+/* İlerleme Çubuğu */
+QProgressBar {
+    border: none;
+    border-radius: 6px;
+    background-color: #37474F;
+    text-align: center;
+    min-height: 12px;
+    max-height: 12px;
+}
+QProgressBar::chunk {
+    border-radius: 6px;
+    background-color: #2196F3;
+}
+
+/* Onay Kutusu */
+QCheckBox {
+    spacing: 8px;
+    color: #E0E0E0;
+}
+
+/* Ayraçlar */
+QFrame[frameShape="4"], QFrame[frameShape="5"] {
+    background-color: #424242;
+    color: #424242;
+    border: none;
+    max-height: 1px;
+    min-height: 1px;
+}

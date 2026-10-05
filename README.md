@@ -517,6 +517,12 @@ Bu durum WebEngine bileşeninin eksik olmasından kaynaklanabilir.
 
 ---
 
+# Sürüm Geçmişi
+
+Detaylı sürüm geçmişi ve değişiklik kayıtları için [CHANGELOG.md](CHANGELOG.md) dosyasını inceleyebilirsiniz.
+
+---
+
 # Lisans
 
 **GPL-3.0+**
