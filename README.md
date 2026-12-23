@@ -20,14 +20,14 @@ Tahta açısından oluşan sonuç Pardus sürümüyle aynıdır.
 
 ## Ne yapar?
 
-- **USB'yi EBA'ya Kaydet ve Hesap Oluştur**
-  USB belleğinizi EBA hesabınızla eşleştirir. USB'yi tahtaya taktığınızda parola girmeden oturum açabilirsiniz.
+- **EBA ile Eşleştir (Yeni ETAP 3.0 Sistemi)**
+  Takılı USB belleğin bölüm UUID'sini, donanım seri numarasını (`iSerial`), marka, ad ve kapasite bilgilerini okuyarak resmi EBA eşleştirme sayfasını (`https://usb-register.eba.gov.tr/`) varsayılan tarayıcınızda açar. USB içine artık `.credentials` dosyası veya parola yazılmaz; tüm eşleştirme ve yönetim sunucu üzerinde yapılır.
 
-- **USB'yi EBA Hesabından Sil**
-  USB belleğin EBA hesabınızdaki kaydını kaldırır.
+- **Kayıtlı USB'lerim (Yönet / Eşleştirmeyi Kaldır)**
+  USB belleğiniz takılı olmasa bile üst bardaki **Kayıtlı USB'lerim** düğmesiyle EBA üzerindeki kayıtlı USB'lerinizi görüntüleyebilir veya kaybolan USB'nin eşleştirmesini kaldırabilirsiniz.
 
-- **USB Belleği Doğrula**
-  USB belleğin tahtada çalışıp çalışmayacağını önceden kontrol eder. Ayrıca belleğin kime ait olduğunu gösterir.
+- **USB Belleği Doğrula (ETAP 3.0 / `eta-usb-login 0.6.1` Uyumlu)**
+  USB belleğin UUID ve donanım seri numarasını (`iSerial`) doğrudan `https://usb-register.eba.gov.tr/api/usb-login` üzerinden tahta gibi sorgular; belleğin kayıtlı olup olmadığını, seri uyuşmazlığı bulunup bulunmadığını ve sahibini gösterir.
 
 - **USB Virüs Temizle**
   USB bellekteki kısayol virüslerini, bilinen zararlıları ve bunların bıraktığı kalıntıları temizler.
@@ -43,59 +43,39 @@ Tahta açısından oluşan sonuç Pardus sürümüyle aynıdır.
 ## Gerekenler
 
 - Windows 10 veya Windows 11, 64 bit
-- İnternet bağlantısı
-- **FAT32** veya **exFAT** biçiminde USB bellek veya USB SSD/HDD/NVMe
+- İnternet bağlantısı ve güncel bir web tarayıcısı
+- Bölümlendirilmiş (MBR/GPT) **FAT32**, **exFAT** veya **NTFS** biçiminde USB bellek veya USB SSD/HDD/NVMe
 - EBA öğretmen hesabı
 
 EBA'ya e-Devlet veya MEBBİS üzerinden giriş yapabilirsiniz.
 
-> ⚠️ ISO yazdırılmış kurulum bellekleri, Ventoy kullanılan USB'ler ve NTFS biçimindeki diskler desteklenmez.
+> ⚠️ ISO yazdırılmış kurulum bellekleri ve Ventoy kullanılan CD/UDF medyaları desteklenmez.
 >
-> Dahili sabit diskler (C: vb.) listelenmez.
+> Dahili sabit diskler (`C:` vb.) listelenmez.
 >
-> Salt okunur veya kilitli USB bellekler de kullanılamaz.
+> Yeni ETAP 3.0 sisteminde USB belleğe hiçbir dosya (`.credentials`) yazılmaz; salt okunur belleklerin bile UUID ve donanım seri numarası okunabilir.
 
 ---
 
 # Kullanım
 
-## 1. USB belleği kaydetme
+## 1. USB belleği EBA ile eşleştirme
 
-1. USB belleğinizi bilgisayara takın.
+1. Programı açın ve USB belleğinizi bilgisayara takın.
 
-2. Programı açın ve **USB'yi EBA'ya Kaydet ve Hesap Oluştur** düğmesine basın.
+   Bellek takıldığında otomatik olarak algılanır ve **Marka / Ad**, **Kapasite**, **Seri No (`iSerial`)** ve **UUID** bilgileri ekranda görünür. Birden fazla USB takılıysa üstteki listeden seçebilirsiniz.
 
-3. Listeden USB belleğinizi seçip **Seç** düğmesine basın.
+2. **EBA ile Eşleştir** düğmesine basın.
 
-   Sürücü harfi her bilgisayarda farklı olabilir (`E:\`, `F:\` gibi). USB belleğinizi adından ve kapasitesinden kontrol ederek seçebilirsiniz.
+   İsterseniz **Kopyala** düğmesiyle kayıt bağlantısını panoya kopyalayıp dilediğiniz tarayıcıya yapıştırabilirsiniz.
 
-   Bellek listede görünmüyorsa **Yenile** düğmesine basın.
+3. Varsayılan tarayıcınızda açılan **`https://usb-register.eba.gov.tr/`** sayfasında EBA hesabınızla giriş yapıp eşleştirmeyi onaylayın.
 
-4. Açılan **EBA Giriş** penceresinden EBA hesabınıza giriş yapın.
+4. Eşleştirme tamamlandığında USB belleğiniz etkileşimli tahtalarda kullanıma hazırdır.
 
-   e-Devlet dâhil EBA'nın sunduğu giriş yöntemlerini kullanabilirsiniz.
-
-5. **USB Kaydı Oluştur** ekranında kullanıcı adınız otomatik olarak gelir.
-
-   **Parola Üret** düğmesiyle rastgele bir parola oluşturabilir veya kendi parolanızı belirleyebilirsiniz.
-
-   Her iki parola alanına da aynı parolayı yazın.
-
-6. **USB'yi EBA'ya Kaydet ve Hesap Oluştur** düğmesine basın.
-
-   Ekrana gelen bilgilendirmeyi okuyup **Tamam** diyerek işlemi onaylayın.
-
-7. **Başarılı** mesajını gördüğünüzde USB belleğiniz kullanıma hazırdır.
-
-> 📝 **Parolanızı bir yere not edin.**
+> 🔑 **USB içine dosya yazılmaz ve parola belirlemeniz gerekmez.**
 >
-> USB belleğiniz yanınızda olmadığında tahtada bu parolayla da oturum açabilirsiniz.
-
-> 🔑 **Bir hesapta aynı anda yalnızca bir USB kayıtlı olabilir.**
->
-> Yeni bir USB kaydettiğinizde daha önce kaydettiğiniz USB artık tahtada çalışmaz.
->
-> Kayıt dosyasını başka bir USB belleğe kopyalamak da işe yaramaz. Her USB belleğin seri numarası farklıdır.
+> Yeni ETAP 3.0 sisteminde tahta yalnızca USB belleğin bölüm UUID'si ve donanım seri numarasını (`iSerial`) sunucudan doğrular. Bu nedenle başka bir USB'ye dosya kopyalayarak klonlama yapılamaz ve virüsler kayıt dosyasını silemez.
 
 ---
 
@@ -111,36 +91,30 @@ EBA'ya e-Devlet veya MEBBİS üzerinden giriş yapabilirsiniz.
 
 ---
 
-## 3. USB kaydını silme
+## 3. USB kaydını silme (Eşleştirmeyi kaldırma)
 
-1. USB belleğinizi bilgisayara takın.
+1. Programın üst çubuğundaki **Kayıtlı USB'lerim** düğmesine basın (veya tarayıcınızda `https://usb-register.eba.gov.tr/` adresini açın).
 
-2. Programda **USB'yi EBA Hesabından Sil** düğmesine basın.
+2. EBA hesabınızla giriş yapın.
 
-3. Listeden USB belleğinizi seçin.
+3. **Kayıtlı USB'lerim** bölümünden kaldırmak istediğiniz USB belleğin eşleştirmesini silin.
 
-   USB takılı değilse **USB Seçmeden Devam Et** seçeneğini kullanabilirsiniz. Bu durumda yalnızca EBA'daki kayıt silinir, USB içindeki kayıt dosyası temizlenmez.
-
-4. EBA hesabınıza giriş yapın.
-
-5. Silme işlemini onaylayın.
-
-İşlem tamamlandığında USB belleğin EBA hesabınızdaki kaydı silinir. USB seçilmişse belleğin içindeki kayıt dosyası da temizlenir.
+USB bellek yanınızda olmasa bile bu yöntemle kaybolan USB'nin yetkisini anında iptal edebilirsiniz.
 
 ---
 
 ## 4. USB belleği doğrulama
 
-USB belleğinizin doğru şekilde hazırlanıp hazırlanmadığından emin olmak için **USB Belleği Doğrula** düğmesini kullanabilirsiniz.
+USB belleğinizin ETAP 3.0 tahtasında çalışıp çalışmayacağından emin olmak için **USB Belleği Doğrula** düğmesini kullanabilirsiniz.
 
-Program şu kontrolleri yapar:
+Program tahtadaki `eta-usb-login 0.6.1` ile aynı kontrolleri yapar:
 
-- Kayıt dosyası sağlam mı?
-- Kayıt dosyası bu USB belleğe mi ait?
-- Dosya başka bir USB bellekten kopyalanmış mı?
-- EBA'daki USB kaydı hâlâ geçerli mi?
+- Geçerli bir bölüm UUID'si okunabiliyor mu?
+- Donanım seri numarası (`iSerial`) okunabiliyor mu?
+- Disk bölümlendirilmiş mi (MBR/GPT)?
+- `https://usb-register.eba.gov.tr/api/usb-login` sunucusu bu USB + seri numarası çiftini kayıtlı ve uyumlu görüyor mu?
 
-Kontrol tamamlandığında USB belleğin sahibini, kullanıcı adını ve yapılan kontrollerin sonuçlarını görebilirsiniz.
+Kontrol tamamlandığında USB belleğin sahibini, kurumunu ve yapılan kontrollerin sonuçlarını görebilirsiniz.
 
 Tüm kontroller **✓** olarak görünüyorsa USB bellek tahtada çalışmaya hazırdır.
 
@@ -384,9 +358,9 @@ Kalıcı çözüm kod imzalama sertifikası kullanmaktır. İleride sertifika ed
 
 # Geliştiriciler için
 
-Kaynak: Pardus `eta-usb-register 2.0.6` uygulamasının **GPL-3.0+ lisanslı Windows uyarlaması**.
+Kaynak: Pardus `eta-usb-register 3.0.1` ve `eta-usb-login 0.6.1` uygulamalarının **GPL-3.0+ lisanslı Windows uyarlaması**.
 
-Tahtadaki giriş denetimi (`eta-usb-login`) aynı şekilde uygulanmıştır.
+Kayıt sunucusu varsayılan olarak `https://usb-register.eba.gov.tr/` adresidir ve `REGISTER_URL` ortam değişkeni ile değiştirilebilir. Tahtadaki giriş denetimi (`eta-usb-login 0.6.1` — `/api/usb-login`) aynı şekilde uygulanmıştır.
 
 Kaynak koddan çalıştırmak için:
 

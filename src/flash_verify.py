@@ -1,41 +1,70 @@
-"""Flash dogrulama: bu USB tahtada calisacak mi? Kime ait?
+"""USB drive verification against the ETAP 3.0 / eta-usb-login 0.6.1 backend.
 
-Tahtanin yaptigi kontrollerin Windows karsiligi (eta-usb-login/service.py:78-148):
- 1) .credentials var ve cozumlenebiliyor mu (SafeUnpickler + hex + json)
- 2) dosyadaki usb_serial == takili USB'nin gercek serisi mi
- 3) (internet sart, ulasilamazsa dogrulama gecemez) EBA GetUsbUser EBA.001 donuyor mu
-Parola hash'i gosterilmez, sadece var/yok + bcrypt formati gecerli mi.
+Upstream parity reference:
+- eta-usb-login 0.6.1 (src/register_api.py, src/service.py)
+
+On ETAP 3.0 interactive boards, no `.credentials` file is read from the USB.
+When a USB is plugged into a board, `eta-usb-login` sends:
+    POST https://usb-register.eba.gov.tr/api/usb-login
+    {"uuid": "<uuid>", "usb_serial": "<iSerial>"}
+
+This module reproduces the exact board-side lookup so teachers can verify on
+Windows whether their USB key is properly registered and will unlock a board.
+Legacy `.credentials` reading helpers (SafeUnpickler, read_credentials_file)
+are retained for backward compatibility and diagnostic notices.
 """
+
+from __future__ import annotations
 
 import binascii
 import io
 import json
 import os
 import pickle
+import time
+from urllib.parse import urlsplit
+
+import requests
+
+import usb_manager_win
+
+# Fixed server configuration (mirrors eta-usb-login 0.6.1 register_api.py)
+DEFAULT_API_URL = "https://usb-register.eba.gov.tr"
+API_TIMEOUT = 6.0
+API_RETRIES = 2
+API_RETRY_DELAY = 1.0
 
 CREDENTIALS_NAME = ".credentials"
+MAX_CREDENTIALS_SIZE = 256 * 1024
+
+
+class ApiError(RuntimeError):
+    """Typed error matching eta-usb-login register_api.ApiError."""
+
+    def __init__(self, code: str, detail: str = ""):
+        super().__init__(detail or code)
+        self.code = code
+        self.detail = detail
 
 
 class SafeUnpickler(pickle.Unpickler):
+    """Restricted unpickler retained for legacy .credentials inspection."""
+
     def find_class(self, module, name):
         if module == "builtins" and name in {"dict", "list", "str", "int", "float", "bool", "tuple"}:
             return getattr(__builtins__, name)
         raise pickle.UnpicklingError("global '%s.%s' is forbidden" % (module, name))
 
 
-# Gercek .credentials ~1KB'dir. Buyuk dosya = bozuk ya da tuzak (bellek sismesine karsi).
-MAX_CREDENTIALS_SIZE = 256 * 1024
-
-
-def read_credentials_file(path):
-    """(dict|None, hata_mesaji|None). Tahta credentials.py ile ayni mantik."""
+def read_credentials_file(path: str):
+    """Read legacy ETAP 2.x .credentials file. Returns (dict|None, error_msg|None)."""
     try:
         if os.path.getsize(path) > MAX_CREDENTIALS_SIZE:
-            return None, "Dosya anormal derecede büyük, açılmadı. Yeniden kaydedin."
+            return None, "Dosya anormal derecede büyük, açılmadı."
         with open(path, "rb") as f:
             ctx = f.read(MAX_CREDENTIALS_SIZE + 1)
     except FileNotFoundError:
-        return None, "Bu USB'de .credentials dosyası yok. Henüz kaydedilmemiş olabilir."
+        return None, "Bu USB'de eski sürüm .credentials dosyası yok."
     except Exception as e:
         return None, f"Dosya okunamadı: {e}"
     try:
@@ -49,97 +78,237 @@ def read_credentials_file(path):
     return data, None
 
 
-def check_eba_record(eba_id, usb_serial, timeout=15, session=None):
-    """Tahtanin giris oncesi yaptigi kontrol (user.py:42-57). (ok, mesaj)."""
-    import requests
-
-    url = "https://giris.eba.gov.tr/EBA_GIRIS/GetUsbUser"
-    try:
-        if session is not None:
-            r = session.post(url, json={"eba_id": eba_id, "usb_serial": usb_serial}, timeout=timeout)
-        else:
-            r = requests.post(url, json={"eba_id": eba_id, "usb_serial": usb_serial}, timeout=timeout)
-    except Exception:
-        return None, "EBA'ya ulaşılamadı, sunucu kontrolü atlandı."
-    try:
-        txt = r.text or ""
-    except Exception:
-        return None, "EBA cevabı okunamadı."
-    if "EBA.001" in txt:
-        return True, "EBA kaydı doğrulandı."
-    if "EBA.101" in txt:
-        return False, "EBA'da kayıt bulunamadı (EBA.101). USB'yi yeniden kaydedin."
-    return False, "EBA doğrulaması başarısız."
+def get_api_base_url() -> str:
+    """Return base API URL (respects REGISTER_URL env var if set)."""
+    base = usb_manager_win.get_register_base_url()
+    parts = urlsplit(base)
+    if parts.scheme in ("http", "https") and parts.netloc:
+        return f"{parts.scheme}://{parts.netloc}"
+    return DEFAULT_API_URL
 
 
-def verify_flash(device, check_server=True, session=None):
-    """device: usb_manager_win.list_usb_devices_win() öğesi.
-    Döner: {"ok": bool, "owner": {...}, "checks": [(ad, ok, mesaj)]}.
-    owner: name, username, usb_serial (dosyadaki), eba_id (maskeli)."""
-    checks = []
-    mp = (device or {}).get("mountpoint") or ""
-    if not mp or not os.path.isdir(mp):
-        return {"ok": False, "owner": None,
-                "checks": [("USB bağlı", False, "USB bağlı değil.")]}
+def lookup_usb(
+    uuid: str,
+    usb_serial: str | None = None,
+    timeout: float = API_TIMEOUT,
+    retries: int = API_RETRIES,
+    retry_delay: float = API_RETRY_DELAY,
+    session=None,
+    api_url: str | None = None,
+) -> dict:
+    """Query the ETAP 3.0 backend (/api/usb-login) for a USB UUID and iSerial.
 
-    data, err = read_credentials_file(os.path.join(mp, CREDENTIALS_NAME))
-    if err:
-        hint = ""
+    Exact contract of eta-usb-login 0.6.1 `register_api.lookup_usb()`.
+    """
+    base = (api_url or get_api_base_url()).rstrip("/")
+    parts = urlsplit(base)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ApiError("not_configured")
+
+    url = base + "/api/usb-login"
+    body = {"uuid": str(uuid).strip().lower()}
+    if usb_serial:
+        body["usb_serial"] = str(usb_serial).strip()[:256]
+
+    last_error = None
+    attempts = max(1, int(retries))
+
+    for attempt in range(attempts):
         try:
-            from virus_cleaner import find_credentials_files
-            moved_all = find_credentials_files(mp)
-            # Kökteki dosyanın kendisi "taşınmış" sayılmaz; sadece alt
-            # klasördekiler ipucu vermeli. Yoksa bozuk kök dosya varken
-            # bile "taşınmış görünüyor" deniyordu.
-            moved = [p for p in moved_all
-                     if os.path.normpath(p).lower() != CREDENTIALS_NAME.lower()]
-            if moved:
-                hint = (f" Dosya başka klasöre taşınmış görünüyor ({moved[0]})."
-                        " USB Virüs Temizle ile köke iade edin.")
-        except Exception:
-            pass
-        return {"ok": False, "owner": None, "checks": [("Dosya", False, err + hint)]}
-    checks.append(("Dosya okundu", True, "Kayıt dosyası sağlam."))
+            if session is not None:
+                response = session.post(
+                    url,
+                    json=body,
+                    headers={"Accept": "application/json"},
+                    timeout=timeout,
+                )
+            else:
+                response = requests.post(
+                    url,
+                    json=body,
+                    headers={"Accept": "application/json"},
+                    timeout=timeout,
+                    verify=True,
+                )
+        except Exception as exc:
+            last_error = exc
+            if attempt + 1 < attempts:
+                if retry_delay > 0:
+                    time.sleep(retry_delay)
+                continue
+            raise ApiError("network", str(exc)) from exc
 
-    for key in ("eba_id", "username", "usb_serial", "password"):
-        if key not in data:
-            return {"ok": False, "owner": None,
-                    "checks": checks + [("İçerik", False, f"Dosyada '{key}' alanı yok. Yeniden kaydedin.")]}
+        if response.status_code in (401, 403):
+            raise ApiError("unauthorized", f"HTTP {response.status_code}")
+        if response.status_code >= 500:
+            last_error = f"HTTP {response.status_code}"
+            if attempt + 1 < attempts:
+                if retry_delay > 0:
+                    time.sleep(retry_delay)
+                continue
+            raise ApiError("server", last_error)
+        if response.status_code != 200:
+            raise ApiError("server", f"HTTP {response.status_code}")
 
-    real_serial = (device or {}).get("serial") or ""
-    if real_serial and data["usb_serial"] != real_serial:
-        checks.append(("Seri eşleşmesi", False,
-                       f"Dosyadaki seri ({data['usb_serial']}) bu USB'nin serisiyle ({real_serial}) uyuşmuyor. Başka USB'ye kopyalanmış olabilir."))
-        serial_ok = False
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise ApiError("invalid_response", str(exc)) from exc
+
+        if not isinstance(payload, dict) or "registered" not in payload:
+            raise ApiError("invalid_response")
+        return payload
+
+    raise ApiError("network", str(last_error or ""))
+
+
+def check_eba_record(uuid: str, usb_serial: str = "", timeout: float = API_TIMEOUT, session=None):
+    """Check whether (uuid, usb_serial) is registered on ETAP 3.0 backend.
+
+    Returns tuple: (status, message, user_dict|None)
+      status: True (registered), False (not registered / mismatch / server error),
+              None (network unreachable -> offline skipped).
+    """
+    try:
+        res = lookup_usb(
+            uuid=uuid,
+            usb_serial=usb_serial or None,
+            timeout=timeout,
+            session=session,
+        )
+    except ApiError as exc:
+        if exc.code == "network":
+            return None, "EBA'ya ulaşılamadı, sunucu kontrolü atlandı.", None
+        if exc.code == "unauthorized":
+            return False, "USB kayıt servisi kimlik doğrulaması başarısız oldu.", None
+        if exc.code == "invalid_response":
+            return False, "USB kayıt servisinden geçersiz yanıt alındı.", None
+        return False, f"USB kayıt servisi hata döndürdü ({exc.detail or exc.code}).", None
+
+    if res.get("registered"):
+        person = res.get("user")
+        if not isinstance(person, dict):
+            return False, "USB kayıt servisinden eksik kullanıcı bilgisi döndü.", None
+        return True, "EBA USB kaydı doğrulandı.", person
+
+    reason = str(res.get("reason") or "not_registered").strip().lower()
+    if reason == "serial_mismatch":
+        return (
+            False,
+            "USB seri numarası eşleşmiyor (serial_mismatch). Bu bellek başka bir USB'nin klonu olabilir veya yeniden eşleştirilmesi gerekir.",
+            None,
+        )
+    return (
+        False,
+        "Bu USB bellek EBA'da kayıtlı değil. 'EBA ile Eşleştir' düğmesiyle kaydedin.",
+        None,
+    )
+
+
+def _owner_from_person(person: dict, dev_uuid: str, hw_serial: str) -> dict:
+    eba_id = str(person.get("uid") or "").strip()
+    masked = (eba_id[:3] + "***" + eba_id[-3:]) if len(eba_id) > 6 else ("***" if eba_id else "-")
+    display = str(person.get("uname") or person.get("display_name") or "").strip() or "EBA Kullanıcısı"
+    role = str(person.get("role") or "").strip()
+    institution = str(person.get("institution_name") or "").strip()
+    return {
+        "name": display,
+        "username": role or display,
+        "role": role,
+        "institution": institution,
+        "usb_uuid": dev_uuid,
+        "usb_serial": hw_serial or "—",
+        "eba_id_masked": masked,
+    }
+
+
+def verify_flash(device: dict, check_server: bool = True, session=None) -> dict:
+    """Verify whether a USB drive will unlock an ETAP 3.0 interactive board.
+
+    Returns:
+      {
+        "ok": bool,
+        "owner": dict | None,
+        "checks": list[tuple[str, bool | str, str]],  # status: True, False, "warn", "skipped"
+      }
+    """
+    checks = []
+    if not device:
+        return {
+            "ok": False,
+            "owner": None,
+            "checks": [("USB bağlı", False, "USB bellek seçilmedi veya bağlı değil.")],
+        }
+
+    err = device.get("error") or device.get("blocked_reason") or ""
+    if err:
+        return {
+            "ok": False,
+            "owner": None,
+            "checks": [("USB durumu", False, err)],
+        }
+
+    dev_uuid = str(device.get("uuid") or "").strip().lower()
+    if not usb_manager_win.is_valid_uuid(dev_uuid):
+        return {
+            "ok": False,
+            "owner": None,
+            "checks": [
+                (
+                    "Bölüm UUID",
+                    False,
+                    "USB bellekte geçerli bir UUID bulunamadı. Belleği biçimlendirip tekrar deneyin.",
+                )
+            ],
+        }
+    checks.append(("Bölüm UUID", True, f"Geçerli UUID okundu ({dev_uuid})."))
+
+    hw_serial = str(device.get("serial") or "").strip()
+    if hw_serial:
+        checks.append(("Donanım Seri No (iSerial)", True, f"Okundu ({hw_serial})."))
     else:
-        checks.append(("Seri eşleşmesi", True, "Dosya bu USB'ye ait."))
-        serial_ok = True
+        checks.append(
+            (
+                "Donanım Seri No (iSerial)",
+                "warn",
+                "Bu USB bellekte donanım seri numarası (iSerial) bulunamadı; tahta yalnızca UUID ile doğrulayacaktır.",
+            )
+        )
 
-    pw = str(data.get("password") or "")
-    if pw.startswith("$2") and len(pw) >= 50:
-        checks.append(("Parola kaydı", True, "Parola hash'i geçerli formatta."))
-    else:
-        checks.append(("Parola kaydı", False, "Parola kaydı bozuk. Yeniden kaydedin."))
-        return {"ok": False, "owner": _owner(data), "checks": checks}
+    part_style = str(device.get("partition_style") or "").upper()
+    if part_style == "RAW":
+        checks.append(
+            (
+                "Bölüm Tablosu",
+                "warn",
+                "Disk bölümsüz (superfloppy) görünüyor. ETAP tahtaları yalnızca bölümlendirilmiş (MBR/GPT) USB bellekleri algılar.",
+            )
+        )
 
+    # Informational check if legacy 2.x .credentials file still exists on root
+    mp = str(device.get("mountpoint") or "")
+    if mp and os.path.isdir(mp):
+        legacy_cred = os.path.join(mp, CREDENTIALS_NAME)
+        if os.path.exists(legacy_cred):
+            checks.append(
+                (
+                    "Eski kayıt dosyası",
+                    "warn",
+                    "Eski ETAP 2.x sürümünden kalma '.credentials' dosyası bulundu. Yeni ETAP 3.0 sisteminde bu dosya kullanılmaz.",
+                )
+            )
+
+    owner = None
     if check_server:
-        ok, msg = check_eba_record(data["eba_id"], data["usb_serial"], session=session)
-        if ok is True:
+        status, msg, person = check_eba_record(dev_uuid, hw_serial, session=session)
+        if status is True:
             checks.append(("EBA kaydı", True, msg))
-        elif ok is False:
+            if isinstance(person, dict):
+                owner = _owner_from_person(person, dev_uuid, hw_serial)
+        elif status is False:
             checks.append(("EBA kaydı", False, msg))
         else:
-            checks.append(("EBA kaydı", "skipped",
-                           f"İnternet olmadığından EBA kontrolü atlandı ({msg})"))
+            checks.append(("EBA kaydı", "skipped", msg))
 
-    ok = all(c[1] is True or c[1] == "skipped" for c in checks)
-    return {"ok": ok and serial_ok, "owner": _owner(data), "checks": checks}
-
-
-def _owner(data):
-    eba_id = str(data.get("eba_id") or "")
-    masked = (eba_id[:3] + "***" + eba_id[-3:]) if len(eba_id) > 6 else "***"
-    return {"name": data.get("name") or data.get("username") or "?",
-            "username": data.get("username") or "?",
-            "usb_serial": data.get("usb_serial") or "?",
-            "eba_id_masked": masked}
+    ok = all(c[1] in (True, "warn", "skipped") for c in checks)
+    return {"ok": ok, "owner": owner, "checks": checks}

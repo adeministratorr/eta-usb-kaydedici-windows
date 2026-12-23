@@ -53,30 +53,19 @@ def test_safe_unpickler_allowlist(tmp_path):
 
 
 def test_flash_verify_offline_mode(tmp_path):
-    """Verifies that offline EBA check yields skipped status instead of breaking validation."""
-    test_cred = tmp_path / ".credentials"
-    raw_json = {
-        "name": "Ahmet Yilmaz",
-        "username": "ahmet.yilmaz",
-        "tckn": "11111111110",
-        "eba_id": "12345678",
-        "usb_serial": "223C-F3F8",
-        "password": "$2b$12$e8YkC2L9xUv7F3K9K3H7DeJvB7J3M3P1N9T5R7W9Q1S3U5V7X9Z1."
-    }
-    hexlified = binascii.hexlify(json.dumps(raw_json).encode("utf-8"))
-    with open(test_cred, "wb") as f:
-        pickle.dump(hexlified, f)
-
+    """Verifies that offline ETAP 3.0 backend check yields skipped status instead of breaking validation."""
     dev = {
         "mountpoint": str(tmp_path),
-        "serial": "223C-F3F8",
-        "label": "FATIH_USB"
+        "uuid": "223c-f3f8",
+        "serial": "4C530001230415112345",
+        "label": "FATIH_USB",
+        "size_bytes": 32_000_000_000,
+        "fstype": "FAT32",
     }
 
-    # check_server=True with mock session returning None (offline)
     class MockOfflineSession:
-        def get(self, *args, **kwargs):
-            raise Exception("No network connection")
+        def post(self, *args, **kwargs):
+            raise ConnectionError("No network connection")
 
     res = flash_verify.verify_flash(dev, check_server=True, session=MockOfflineSession())
     assert res["ok"] is True

@@ -30,6 +30,65 @@ QLabel#footerText {
     font-size: 11px;
     color: #B0BEC5;
 }
+QLabel#keyLabel {
+    font-size: 12px;
+    font-weight: bold;
+    color: #B0BEC5;
+}
+QLabel#monoValue {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: #FFFFFF;
+}
+QLabel#emptyTitle {
+    font-size: 14px;
+    font-weight: bold;
+    color: #FFFFFF;
+}
+
+/* Kartlar (ETAP 3.0 USB Eşleştirme) */
+QFrame#usbCard, QFrame#emptyCard {
+    background-color: #252526;
+    color: #E0E0E0;
+    border: 1px solid #4D4D4D;
+    border-radius: 8px;
+}
+
+/* Önerilen Ana Aksiyon */
+QPushButton#btnPrimary {
+    background-color: #1E88E5;
+    color: #FFFFFF;
+    font-weight: bold;
+    font-size: 13px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+QPushButton#btnPrimary:hover {
+    background-color: #42A5F5;
+}
+QPushButton#btnPrimary:pressed {
+    background-color: #1565C0;
+}
+QPushButton#btnPrimary:disabled {
+    background-color: #383838;
+    color: #757575;
+}
+
+/* İkincil Butonlar */
+QPushButton#btnSecondary {
+    background-color: #333333;
+    color: #FFFFFF;
+    border: 1px solid #4D4D4D;
+}
+QPushButton#btnSecondary:hover {
+    background-color: #424242;
+    color: #FFFFFF;
+}
+QPushButton#btnSecondary:disabled {
+    background-color: #262626;
+    color: #757575;
+    border: 1px solid #333333;
+}
 
 /* Ana Butonlar */
 QPushButton {

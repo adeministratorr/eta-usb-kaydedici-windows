@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.0] - 2026-12-23
+
+### Changed (ETAP 3.0.1 / eta-usb-login 0.6.1 Parity)
+- **New ETAP 3.0 Backend Architecture (`https://usb-register.eba.gov.tr/`):**
+  - Migrated USB pairing flow from legacy ETAP 2.0.6 (`RegisterUsbUser` / `.credentials` file) to official Pardus `eta-usb-register 3.0.1`.
+  - No `.credentials` file or password hash is written to or read from the USB drive anymore; all authentication and pairing happen securely in the user's browser on `https://usb-register.eba.gov.tr/`.
+  - Supports `REGISTER_URL` environment variable override (matching upstream `eta-usb-register 3.0.1`).
+- **Windows Hardware Metadata & UUID Extraction (`src/usb_manager_win.py`):**
+  - Reads partition filesystem UUID (lowercase `xxxx-xxxx` for FAT/FAT32/exFAT) and automatically falls back to GPT `PartitionId` GUID or MBR `disksig-partnum` PARTUUID for NTFS drives — matching Linux `eta-usb-register 3.0.1` and `eta-usb-login 0.6.1`.
+  - Extracts real hardware USB serial number (`iSerial`), brand, model, and byte capacity via `IOCTL_STORAGE_QUERY_PROPERTY` and WMI `Win32_DiskDrive` while filtering out Windows-synthesized port instance IDs.
+  - Handles invalid UTF-8 / malformed Windows volume labels safely and displays unreadable USB errors directly in the interface instead of hiding the drive.
+- **Redesigned Main Interface (`src/main_window.py`, `src/theme_manager.py`):**
+  - Matches official `eta-usb-register 3.0.1` layout: automatic USB attach/detach detection, Brand/Name, Capacity, Serial No (`iSerial`), and monospace UUID display, **Kopyala** (Copy registration link), **EBA ile Eşleştir** (Pair with EBA with duplicate browser launch guard), and **Kayıtlı USB'lerim** portal shortcut.
+  - Preserves all Windows-specific features: Sungur OTP (PIN) fleet deployment, USB & PC virus cleaning, system-aware Dark/Light theme, and Turkish dialog localization.
+- **Board-Accurate USB Verification (`src/flash_verify.py`):**
+  - Updated **USB Belleği Doğrula** to query `POST https://usb-register.eba.gov.tr/api/usb-login` (`uuid` + `usb_serial`), reproducing `eta-usb-login 0.6.1` checks (`registered`, `serial_mismatch`, `not_registered`, owner/institution display, and retry logic).
+
+### Added
+- Comprehensive ETAP 3.0 unit & offscreen UI test suite in `tests/test_usb_v3.py`.
+
+---
+
 ## [v1.5] - 2026-10-05
 
 ### Added

@@ -160,6 +160,29 @@ QLabel#footerText {{
     font-size: 11px;
     color: {c["muted"]};
 }}
+QLabel#keyLabel {{
+    font-size: 12px;
+    font-weight: bold;
+    color: {c["muted"]};
+}}
+QLabel#monoValue {{
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: {c["text_bright"]};
+}}
+QLabel#emptyTitle {{
+    font-size: 14px;
+    font-weight: bold;
+    color: {c["text_bright"]};
+}}
+
+/* Cards (ETAP 3.0 USB pairing panel) */
+QFrame#usbCard, QFrame#emptyCard {{
+    background-color: #252526;
+    color: {c["text"]};
+    border: 1px solid {c["border"]};
+    border-radius: 8px;
+}}
 
 /* Primary Buttons */
 QPushButton {{
@@ -167,10 +190,10 @@ QPushButton {{
     color: #FFFFFF;
     border: none;
     border-radius: 6px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 16px;
+    padding-right: 16px;
     font-weight: normal;
 }}
 QPushButton:hover {{
@@ -185,6 +208,45 @@ QPushButton:disabled {{
 }}
 QPushButton:focus {{
     border: 2px solid #90CAF9;
+}}
+
+/* Suggested Action: Pair with EBA */
+QPushButton#btnPrimary {{
+    background-color: #1E88E5;
+    color: #FFFFFF;
+    font-weight: bold;
+    font-size: 13px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}}
+QPushButton#btnPrimary:hover {{
+    background-color: #42A5F5;
+}}
+QPushButton#btnPrimary:pressed {{
+    background-color: #1565C0;
+}}
+QPushButton#btnPrimary:disabled {{
+    background-color: #383838;
+    color: #757575;
+}}
+
+/* Secondary Action: Copy link / Refresh / Manage */
+QPushButton#btnSecondary {{
+    background-color: #333333;
+    color: {c["text_bright"]};
+    border: 1px solid {c["border"]};
+}}
+QPushButton#btnSecondary:hover {{
+    background-color: #424242;
+    color: #FFFFFF;
+}}
+QPushButton#btnSecondary:pressed {{
+    background-color: #2A2A2A;
+}}
+QPushButton#btnSecondary:disabled {{
+    background-color: #262626;
+    color: #757575;
+    border: 1px solid #333333;
 }}
 
 /* Danger Action: Delete from EBA */
@@ -362,6 +424,29 @@ QLabel#footerText {{
     font-size: 11px;
     color: {c["muted"]};
 }}
+QLabel#keyLabel {{
+    font-size: 12px;
+    font-weight: bold;
+    color: {c["muted"]};
+}}
+QLabel#monoValue {{
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: {c["text_bright"]};
+}}
+QLabel#emptyTitle {{
+    font-size: 14px;
+    font-weight: bold;
+    color: {c["text_bright"]};
+}}
+
+/* Cards (ETAP 3.0 USB pairing panel) */
+QFrame#usbCard, QFrame#emptyCard {{
+    background-color: {c["base_bg"]};
+    color: {c["text"]};
+    border: 1px solid {c["border"]};
+    border-radius: 8px;
+}}
 
 /* Primary Buttons */
 QPushButton {{
@@ -369,10 +454,10 @@ QPushButton {{
     color: #FFFFFF;
     border: none;
     border-radius: 6px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 16px;
+    padding-right: 16px;
     font-weight: normal;
 }}
 QPushButton:hover {{
@@ -387,6 +472,46 @@ QPushButton:disabled {{
 }}
 QPushButton:focus {{
     border: 2px solid #90CAF9;
+}}
+
+/* Suggested Action: Pair with EBA */
+QPushButton#btnPrimary {{
+    background-color: #1565C0;
+    color: #FFFFFF;
+    font-weight: bold;
+    font-size: 13px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}}
+QPushButton#btnPrimary:hover {{
+    background-color: #1E88E5;
+}}
+QPushButton#btnPrimary:pressed {{
+    background-color: #0D47A1;
+}}
+QPushButton#btnPrimary:disabled {{
+    background-color: #BDBDBD;
+    color: #616161;
+}}
+
+/* Secondary Action: Copy link / Refresh / Manage */
+QPushButton#btnSecondary {{
+    background-color: #FFFFFF;
+    color: {c["text_bright"]};
+    border: 1px solid {c["border"]};
+}}
+QPushButton#btnSecondary:hover {{
+    background-color: #E3F2FD;
+    color: #1565C0;
+    border: 1px solid #90CAF9;
+}}
+QPushButton#btnSecondary:pressed {{
+    background-color: #BBDEFB;
+}}
+QPushButton#btnSecondary:disabled {{
+    background-color: #EEEEEE;
+    color: #9E9E9E;
+    border: 1px solid #E0E0E0;
 }}
 
 /* Danger Action: Delete from EBA */
