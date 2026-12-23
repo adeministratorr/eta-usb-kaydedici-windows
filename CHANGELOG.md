@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v2.0.1] - 2026-12-23
+
+### Fixed
+- **External USB-NVMe / UASP Enclosure Detection (`src/usb_manager_win.py`):**
+  - Fixed 64-bit Windows `HANDLE` argument marshaling (`CreateFileW` / `DeviceIoControl` / `CloseHandle` explicit `argtypes`/`restype`).
+  - Added 5-layer external USB detection for `DRIVE_FIXED` drives (including Realtek RTL9210, JMicron JMS583, ASMedia ASM2362/ASM2464 UASP/USB-NVMe enclosures): `StorageDeviceProperty`, `StorageAdapterProperty` (`BusType == USB`), `PhysicalDriveN` fallback via `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`, `cfgmgr32.dll` PnP ancestor tree walk (`USB\` / `USBSTOR\` / `USB4\` / `UASP` / `THUNDERBOLT`), and Windows Storage WMI `MSFT_Disk` / `MSFT_Partition`.
+  - Prioritized the USB bridge node's hardware `iSerial` (`USB\VID_...`) so USB-NVMe enclosures match Linux `eta-usb-login` sysfs serials.
+  - Added `MSFT_Partition.Guid` fallback for NTFS GPT PARTUUID resolution and blocked invalid 32-bit `vol_serial_dw` fallback on NTFS.
+  - Added explicit PyInstaller hidden imports for `win32api`, `win32file`, `win32com.client`, `pythoncom`, and `pywintypes` in `.github/workflows/build-windows.yml`.
+
+---
+
 ## [v2.0] - 2026-12-23
 
 ### Changed (ETAP 3.0.1 / eta-usb-login 0.6.1 Parity)

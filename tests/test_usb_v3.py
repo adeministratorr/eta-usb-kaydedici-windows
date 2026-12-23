@@ -191,6 +191,76 @@ def test_resolve_partition_uuid_fat_vs_ntfs():
     )
     assert ntfs_no_partuuid == ""
 
+    # NTFS GPT GUID provided via MSFT_Partition fallback
+    ntfs_msft_guid = usb_manager_win._resolve_partition_uuid(
+        "NTFS",
+        0x223CF3F8,
+        {"style": "", "partition_number": 0, "gpt_guid": ""},
+        {"msft_part_guid": "12345678-9abc-4def-8123-456789abcdef"},
+    )
+    assert ntfs_msft_guid == "12345678-9abc-4def-8123-456789abcdef"
+
+
+def test_usb_nvme_uasp_adapter_and_pnp_detection():
+    """Verify external USB-NVMe / UASP enclosures are detected while internal NVMe is excluded."""
+    # 1. StorageAdapterProperty BusType=7 (USB) at byte offset 24
+    adp_buf = bytearray(32)
+    adp_buf[24] = usb_manager_win.BUS_TYPE_USB
+    assert usb_manager_win.parse_storage_adapter_descriptor(bytes(adp_buf)) == 7
+
+    # 2. VOLUME_DISK_EXTENTS parsing (DiskNumber=2 at offset 8)
+    ext_buf = struct.pack("<III", 1, 0, 2)
+    assert usb_manager_win.parse_volume_disk_extents(ext_buf) == 2
+
+    # 3. UASP USB-NVMe enclosure PnP ancestor chain (disk is SCSI\..., parent is USB\VID_...)
+    uasp_chain = [
+        r"SCSI\DISK&VEN_REALTEK&PROD_RTL9210B-CG\7&1234ABCD&0&000000",
+        r"USB\VID_0BDA&PID_9210\0123456789AB",
+        r"USB\ROOT_HUB30\4&11223344&0&0",
+        r"PCI\VEN_8086&DEV_A36D\3&11583659&0&A0",
+    ]
+    is_usb, bridge_serial = usb_manager_win.parse_pnp_usb_chain(uasp_chain)
+    assert is_usb is True
+    assert bridge_serial == "0123456789AB"
+
+    # 4. Internal PCIe NVMe ancestor chain must NOT match USB
+    internal_chain = [
+        r"SCSI\DISK&VEN_NVME&PROD_SAMSUNG_SSD_980\5&ABCD1234&0&000000",
+        r"PCI\VEN_144D&DEV_A809\4&12345678&0&00E0",
+        r"ACPI\PNP0A08\0",
+        r"HTREE\ROOT\0",
+    ]
+    is_usb_int, serial_int = usb_manager_win.parse_pnp_usb_chain(internal_chain)
+    assert is_usb_int is False
+    assert serial_int == ""
+
+    # 5. Decision helper: USB-NVMe fixed drive accepted, C: and internal NVMe rejected
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "E:", {"bus_type": 17, "adapter_bus_type": 7}, {"interface": "SCSI"}
+    ) is True
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "E:", {"bus_type": 17, "adapter_bus_type": 17}, {"interface": "SCSI", "pnp_is_usb": True}
+    ) is True
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "E:", {"bus_type": 17, "adapter_bus_type": 17}, {"interface": "SCSI", "msft_bus_type": 7}
+    ) is True
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "D:", {"bus_type": 17, "adapter_bus_type": 17}, {"interface": "SCSI", "pnp_is_usb": False}
+    ) is False
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "C:", {"bus_type": 7, "adapter_bus_type": 7}, {"interface": "USB"}
+    ) is False
+    assert usb_manager_win._is_external_usb_fixed_drive(
+        "E:", {"bus_type": 7, "adapter_bus_type": 7}, {"interface": "USB", "is_boot": True}
+    ) is False
+
+    # 6. Bridge iSerial takes priority over internal NVMe serial (matching Linux sysfs)
+    chosen = usb_manager_win._pick_hardware_serial(
+        "INTERNAL_NVME_SN",
+        {"usb_parent_serial": "0123456789AB", "serial": "INTERNAL_NVME_SN"},
+    )
+    assert chosen == "0123456789AB"
+
 
 # --- ETAP 3.0 /api/usb-login verification ---
 

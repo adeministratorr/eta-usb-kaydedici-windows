@@ -70,7 +70,7 @@ import theme_manager
 import usb_manager_win
 import virus_cleaner
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 UPSTREAM_REGISTER_VERSION = "3.0.1"
 UPSTREAM_LOGIN_VERSION = "0.6.1"
 

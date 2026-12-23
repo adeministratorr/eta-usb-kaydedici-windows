@@ -50,6 +50,11 @@ DRIVE_FIXED = 3
 IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400
 IOCTL_DISK_GET_PARTITION_INFO_EX = 0x00070048
 IOCTL_DISK_GET_LENGTH_INFO = 0x0007405C
+IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000
+
+STORAGE_PROPERTY_DEVICE = 0
+STORAGE_PROPERTY_ADAPTER = 1
+BUS_TYPE_USB = 7
 
 GENERIC_READ = 0x80000000
 FILE_SHARE_READ = 0x00000001
@@ -298,6 +303,57 @@ def parse_storage_device_descriptor(buf: bytes) -> dict:
     }
 
 
+def parse_storage_adapter_descriptor(buf: bytes) -> int:
+    """Parse BusType (UCHAR at offset 24) from Windows STORAGE_ADAPTER_DESCRIPTOR.
+
+    USB-NVMe and UASP enclosures often report BusType=NVMe(17) or SCSI(1) in
+    StorageDeviceProperty while reporting BusType=USB(7) in StorageAdapterProperty.
+    """
+    if not buf or len(buf) < 25:
+        return 0
+    return int(buf[24])
+
+
+def parse_volume_disk_extents(buf: bytes) -> int | None:
+    """Parse first DiskNumber (ULONG at offset 8) from VOLUME_DISK_EXTENTS."""
+    if not buf or len(buf) < 12:
+        return None
+    count = struct.unpack_from("<I", buf, 0)[0]
+    if count < 1:
+        return None
+    return int(struct.unpack_from("<I", buf, 8)[0])
+
+
+def parse_pnp_usb_chain(device_ids: list[str]) -> tuple[bool, str]:
+    """Inspect a Windows PnP ancestor device ID chain for USB bus membership and iSerial.
+
+    Mirrors Linux sysfs walking in eta-usb-register 3.0.1 (`realpath` containing 'usb'
+    and reading `serial` at the USB device node with `idVendor`).
+
+    Returns (is_usb, usb_bridge_iserial).
+    """
+    is_usb = False
+    bridge_serial = ""
+    for raw_id in device_ids or []:
+        dev_id = _clean_text(raw_id)
+        if not dev_id:
+            continue
+        upper = dev_id.upper()
+        if (
+            upper.startswith(("USB\\", "USBSTOR\\", "USB4\\", "UASPSTOR\\"))
+            or "\\USBSTOR" in upper
+            or "UASP" in upper
+            or "THUNDERBOLT" in upper
+        ):
+            is_usb = True
+        # USB\VID_xxxx&PID_xxxx\<iSerial> is the exact USB bridge node matching Linux sysfs
+        if not bridge_serial and upper.startswith("USB\\VID_") and "\\" in dev_id:
+            instance = dev_id.rsplit("\\", 1)[-1].strip()
+            if instance and "&" not in instance:
+                bridge_serial = instance[:256]
+    return is_usb, bridge_serial
+
+
 def parse_partition_info_ex(buf: bytes) -> dict:
     """Parse Windows PARTITION_INFORMATION_EX binary buffer.
 
@@ -400,14 +456,43 @@ def _volume_device_path(mountpoint: str) -> str:
     return mountpoint
 
 
-def _open_volume_handle(mountpoint: str, desired_access: int = 0):
-    """Open a Windows volume handle with ctypes CreateFileW."""
+def _get_kernel32():
+    """Return kernel32 with explicit 64-bit-safe HANDLE prototypes."""
     import ctypes
+    from ctypes import wintypes
+
     k32 = ctypes.windll.kernel32
+    k32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+    ]
     k32.CreateFileW.restype = ctypes.c_void_p
-    vol = _volume_device_path(mountpoint)
+    k32.DeviceIoControl.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.c_void_p,
+    ]
+    k32.DeviceIoControl.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    k32.CloseHandle.restype = wintypes.BOOL
+    return k32
+
+
+def _open_device_handle(device_path: str, desired_access: int = 0):
+    """Open a Windows volume or PhysicalDrive handle safely on 32/64-bit Python."""
+    k32 = _get_kernel32()
     h = k32.CreateFileW(
-        vol,
+        device_path,
         desired_access,
         FILE_SHARE_READ | FILE_SHARE_WRITE,
         None,
@@ -415,28 +500,33 @@ def _open_volume_handle(mountpoint: str, desired_access: int = 0):
         0,
         None,
     )
-    if h in (0, -1, 0xFFFFFFFFFFFFFFFF):
+    if h in (None, 0, -1, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF):
         return None
     return h
 
 
-def _query_storage_descriptor(mountpoint: str) -> dict:
-    """Query STORAGE_DEVICE_DESCRIPTOR via IOCTL_STORAGE_QUERY_PROPERTY."""
-    empty = {"bus_type": 0, "vendor": "", "model": "", "serial": ""}
+def _open_volume_handle(mountpoint: str, desired_access: int = 0):
+    """Open a Windows volume handle with 64-bit-safe CreateFileW."""
+    return _open_device_handle(_volume_device_path(mountpoint), desired_access)
+
+
+def _query_storage_property_raw(device_path: str, property_id: int) -> bytes:
+    """Run IOCTL_STORAGE_QUERY_PROPERTY on a volume or PhysicalDrive path."""
     try:
         import ctypes
         from ctypes import wintypes
-        k32 = ctypes.windll.kernel32
-        k32.DeviceIoControl.restype = wintypes.BOOL
-    except Exception:
-        return empty
 
-    h = _open_volume_handle(mountpoint, 0)
+        k32 = _get_kernel32()
+    except Exception:
+        return b""
+
+    h = _open_device_handle(device_path, 0)
     if h is None:
-        return empty
+        return b""
     try:
-        # STORAGE_PROPERTY_QUERY{PropertyId=0 (StorageDeviceProperty), QueryType=0}
+        # STORAGE_PROPERTY_QUERY{PropertyId, QueryType=0, AdditionalParameters}
         query = (ctypes.c_byte * 12)()
+        struct.pack_into("<II", query, 0, int(property_id), 0)
         out = (ctypes.c_byte * 1024)()
         ret_len = wintypes.DWORD(0)
         ok = k32.DeviceIoControl(
@@ -449,16 +539,150 @@ def _query_storage_descriptor(mountpoint: str) -> dict:
             ctypes.byref(ret_len),
             None,
         )
-        if not ok or ret_len.value < 32:
-            return empty
-        return parse_storage_device_descriptor(bytes(out[: ret_len.value]))
+        if not ok or ret_len.value <= 0:
+            return b""
+        return bytes(out[: ret_len.value])
     except Exception:
-        return empty
+        return b""
     finally:
         try:
             k32.CloseHandle(h)
         except Exception:
             pass
+
+
+def _query_volume_disk_number(mountpoint: str) -> int | None:
+    """Resolve physical disk index (e.g. 1 for PhysicalDrive1) via IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = _get_kernel32()
+    except Exception:
+        return None
+
+    for access in (0, GENERIC_READ):
+        h = _open_volume_handle(mountpoint, access)
+        if h is None:
+            continue
+        try:
+            out = (ctypes.c_byte * 256)()
+            ret_len = wintypes.DWORD(0)
+            ok = k32.DeviceIoControl(
+                h,
+                IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS,
+                None,
+                0,
+                out,
+                256,
+                ctypes.byref(ret_len),
+                None,
+            )
+            if ok and ret_len.value >= 12:
+                return parse_volume_disk_extents(bytes(out[: ret_len.value]))
+        except Exception:
+            pass
+        finally:
+            try:
+                k32.CloseHandle(h)
+            except Exception:
+                pass
+    return None
+
+
+def _query_storage_descriptor(mountpoint: str) -> dict:
+    """Query STORAGE_DEVICE_DESCRIPTOR + STORAGE_ADAPTER_DESCRIPTOR.
+
+    Checks both the volume handle and (if needed) the backing PhysicalDriveN
+    handle so USB-NVMe / UASP enclosures are reliably detected.
+    """
+    empty = {"bus_type": 0, "adapter_bus_type": 0, "vendor": "", "model": "", "serial": ""}
+    vol_path = _volume_device_path(mountpoint)
+
+    raw_dev = _query_storage_property_raw(vol_path, STORAGE_PROPERTY_DEVICE)
+    raw_adp = _query_storage_property_raw(vol_path, STORAGE_PROPERTY_ADAPTER)
+
+    parsed = parse_storage_device_descriptor(raw_dev)
+    adp_bus = parse_storage_adapter_descriptor(raw_adp)
+
+    # Some USB-NVMe/UASP drivers only answer adapter/device properties on PhysicalDriveN
+    if parsed.get("bus_type") != BUS_TYPE_USB and adp_bus != BUS_TYPE_USB:
+        disk_num = _query_volume_disk_number(mountpoint)
+        if disk_num is not None:
+            phys_path = f"\\\\.\\PhysicalDrive{disk_num}"
+            raw_dev_p = _query_storage_property_raw(phys_path, STORAGE_PROPERTY_DEVICE)
+            raw_adp_p = _query_storage_property_raw(phys_path, STORAGE_PROPERTY_ADAPTER)
+            parsed_p = parse_storage_device_descriptor(raw_dev_p)
+            adp_bus_p = parse_storage_adapter_descriptor(raw_adp_p)
+            if parsed_p.get("bus_type") == BUS_TYPE_USB or not parsed.get("model"):
+                for k in ("bus_type", "vendor", "model", "serial"):
+                    if parsed_p.get(k):
+                        parsed[k] = parsed_p[k]
+            if adp_bus_p:
+                adp_bus = adp_bus_p
+
+    if not parsed:
+        return empty
+    parsed["adapter_bus_type"] = adp_bus
+    return parsed
+
+
+def _walk_pnp_usb_ancestor(pnp_device_id: str) -> tuple[bool, str]:
+    """Walk Windows PnP parent tree via cfgmgr32.dll without requiring admin privileges.
+
+    Returns (is_usb, usb_bridge_iserial).
+    """
+    pnp_id = _clean_text(pnp_device_id)
+    if not pnp_id:
+        return False, ""
+
+    chain = [pnp_id]
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        cfg = ctypes.windll.cfgmgr32
+        cfg.CM_Locate_DevNodeW.argtypes = [
+            ctypes.POINTER(wintypes.DWORD),
+            wintypes.LPCWSTR,
+            wintypes.ULONG,
+        ]
+        cfg.CM_Locate_DevNodeW.restype = wintypes.DWORD
+        cfg.CM_Get_Parent.argtypes = [
+            ctypes.POINTER(wintypes.DWORD),
+            wintypes.DWORD,
+            wintypes.ULONG,
+        ]
+        cfg.CM_Get_Parent.restype = wintypes.DWORD
+        cfg.CM_Get_Device_IDW.argtypes = [
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            wintypes.ULONG,
+            wintypes.ULONG,
+        ]
+        cfg.CM_Get_Device_IDW.restype = wintypes.DWORD
+
+        devinst = wintypes.DWORD(0)
+        if cfg.CM_Locate_DevNodeW(ctypes.byref(devinst), pnp_id, 0) == 0:
+            cur = devinst.value
+            buf = ctypes.create_unicode_buffer(512)
+            for _ in range(16):
+                parent = wintypes.DWORD(0)
+                if cfg.CM_Get_Parent(ctypes.byref(parent), cur, 0) != 0:
+                    break
+                cur = parent.value
+                if cfg.CM_Get_Device_IDW(cur, buf, 512, 0) != 0:
+                    break
+                anc_id = _clean_text(buf.value)
+                if not anc_id:
+                    break
+                chain.append(anc_id)
+                if anc_id.upper().startswith("HTREE\\ROOT"):
+                    break
+    except Exception:
+        pass
+
+    return parse_pnp_usb_chain(chain)
 
 
 def _query_partition_info(mountpoint: str) -> dict:
@@ -467,8 +691,8 @@ def _query_partition_info(mountpoint: str) -> dict:
     try:
         import ctypes
         from ctypes import wintypes
-        k32 = ctypes.windll.kernel32
-        k32.DeviceIoControl.restype = wintypes.BOOL
+
+        k32 = _get_kernel32()
     except Exception:
         return empty
 
@@ -502,33 +726,103 @@ def _query_partition_info(mountpoint: str) -> dict:
 
 
 def _is_usb_bus(mountpoint: str) -> bool:
-    """Return True if the volume resides on a USB bus (BusTypeUsb == 7)."""
+    """Return True if the volume or its adapter resides on a USB bus (BusTypeUsb == 7)."""
     desc = _query_storage_descriptor(mountpoint)
-    return desc.get("bus_type") == 7
+    return (
+        desc.get("bus_type") == BUS_TYPE_USB
+        or desc.get("adapter_bus_type") == BUS_TYPE_USB
+    )
+
+
+def _normalize_guid_str(raw: object) -> str:
+    s = _clean_text(raw).strip("{}").lower()
+    return s if is_valid_uuid(s) else ""
+
+
+def _msft_storage_metadata_by_letter() -> dict[str, dict]:
+    """Query Windows Storage WMI (root\\Microsoft\\Windows\\Storage) for BusType & GPT Guid.
+
+    Reliable for UASP/USB-NVMe enclosures (MSFT_Disk.BusType == 7) and provides
+    MSFT_Partition.Guid for NTFS GPT drives even when raw volume IOCTL is restricted.
+    """
+    out: dict[str, dict] = {}
+    try:
+        import win32com.client  # type: ignore
+
+        svc = win32com.client.GetObject(r"winmgmts:\\.\root\Microsoft\Windows\Storage")
+        disks_by_num: dict[int, dict] = {}
+        for d in svc.ExecQuery("SELECT * FROM MSFT_Disk"):
+            try:
+                num = int(getattr(d, "Number", -1))
+                if num < 0:
+                    continue
+                disks_by_num[num] = {
+                    "msft_bus_type": int(getattr(d, "BusType", 0) or 0),
+                    "is_system": bool(getattr(d, "IsSystem", False)),
+                    "is_boot": bool(getattr(d, "IsBoot", False)),
+                    "size_bytes": max(0, int(getattr(d, "Size", 0) or 0)),
+                    "model": _clean_text(getattr(d, "Model", "")),
+                    "manufacturer": _clean_text(getattr(d, "Manufacturer", "")),
+                    "serial": _clean_text(getattr(d, "SerialNumber", ""))[:256],
+                    "signature": int(getattr(d, "Signature", 0) or 0) & 0xFFFFFFFF,
+                }
+            except Exception:
+                continue
+
+        for p in svc.ExecQuery("SELECT * FROM MSFT_Partition"):
+            try:
+                raw_dl = getattr(p, "DriveLetter", None)
+                if isinstance(raw_dl, int):
+                    dl = chr(raw_dl).upper() if (65 <= raw_dl <= 90 or 97 <= raw_dl <= 122) else ""
+                else:
+                    dl = _clean_text(raw_dl).upper()
+                if not dl or len(dl) != 1 or not dl.isalpha():
+                    continue
+                letter = f"{dl}:"
+                disk_num = int(getattr(p, "DiskNumber", -1))
+                part_num = int(getattr(p, "PartitionNumber", 0) or 0)
+                part_guid = _normalize_guid_str(getattr(p, "Guid", ""))
+                dinfo = dict(disks_by_num.get(disk_num) or {})
+                dinfo["disk_number"] = disk_num
+                dinfo["partition_number"] = part_num
+                if part_guid:
+                    dinfo["msft_part_guid"] = part_guid
+                out[letter] = dinfo
+            except Exception:
+                continue
+    except Exception:
+        return {}
+    return out
 
 
 def _wmi_disk_metadata_by_letter() -> dict[str, dict]:
-    """Map logical drive letters (e.g. 'E:') to physical disk metadata via WMI.
+    """Map logical drive letters (e.g. 'E:') to physical disk metadata via WMI + cfgmgr32.
 
-    Returns dict: {
-      "E:": {
-        "interface": "USB",
-        "model": "...",
-        "manufacturer": "...",
-        "size_bytes": int,
-        "serial": "...",
-        "pnp_id": "...",
-        "signature": int,
-        "partition_number": int,
-      }
-    }
+    Combines Win32_DiskDrive, MSFT_Disk/MSFT_Partition, and cfgmgr32 PnP parent
+    walking so USB-NVMe / UASP enclosures are detected even when InterfaceType='SCSI'.
     """
     result: dict[str, dict] = {}
+    com_init = False
     try:
+        import pythoncom  # type: ignore
+
+        pythoncom.CoInitialize()
+        com_init = True
+    except Exception:
+        pass
+
+    try:
+        # 1. Start with Windows Storage API metadata (MSFT_Disk / MSFT_Partition)
+        msft_map = _msft_storage_metadata_by_letter()
+        for letter, minfo in msft_map.items():
+            result[letter] = dict(minfo)
+
+        # 2. Merge Win32_DiskDrive metadata + cfgmgr32 USB ancestor detection
         import win32com.client  # type: ignore
+
         wmi = win32com.client.GetObject("winmgmts:")
         drives = wmi.ExecQuery(
-            "SELECT DeviceID, InterfaceType, Model, Manufacturer, Size, "
+            "SELECT DeviceID, Index, InterfaceType, Model, Manufacturer, Size, "
             "SerialNumber, PNPDeviceID, Signature FROM Win32_DiskDrive"
         )
         for dd in drives:
@@ -539,6 +833,11 @@ def _wmi_disk_metadata_by_letter() -> dict[str, dict]:
                 manuf = _clean_text(getattr(dd, "Manufacturer", ""))
                 pnp_id = _clean_text(getattr(dd, "PNPDeviceID", ""))
                 wmi_serial = _clean_text(getattr(dd, "SerialNumber", ""))
+                pnp_is_usb, usb_parent_serial = _walk_pnp_usb_ancestor(pnp_id)
+                try:
+                    disk_idx = int(getattr(dd, "Index", -1))
+                except (TypeError, ValueError):
+                    disk_idx = -1
                 try:
                     size_bytes = max(0, int(getattr(dd, "Size", 0) or 0))
                 except (TypeError, ValueError):
@@ -567,17 +866,25 @@ def _wmi_disk_metadata_by_letter() -> dict[str, dict]:
                         for ld in lds:
                             try:
                                 letter = _mount_letter(str(ld.DeviceID))
-                                if letter:
-                                    result[letter] = {
+                                if not letter:
+                                    continue
+                                merged = dict(result.get(letter) or {})
+                                merged.update(
+                                    {
                                         "interface": iface,
-                                        "model": model,
-                                        "manufacturer": manuf,
-                                        "size_bytes": size_bytes,
-                                        "serial": wmi_serial[:256],
+                                        "disk_number": disk_idx if disk_idx >= 0 else merged.get("disk_number", -1),
+                                        "model": model or merged.get("model", ""),
+                                        "manufacturer": manuf or merged.get("manufacturer", ""),
+                                        "size_bytes": size_bytes or merged.get("size_bytes", 0),
+                                        "serial": wmi_serial[:256] or merged.get("serial", ""),
                                         "pnp_id": pnp_id,
-                                        "signature": signature,
-                                        "partition_number": part_num,
+                                        "pnp_is_usb": pnp_is_usb,
+                                        "usb_parent_serial": usb_parent_serial,
+                                        "signature": signature or merged.get("signature", 0),
+                                        "partition_number": merged.get("partition_number") or part_num,
                                     }
+                                )
+                                result[letter] = merged
                             except Exception:
                                 continue
                     except Exception:
@@ -585,24 +892,67 @@ def _wmi_disk_metadata_by_letter() -> dict[str, dict]:
             except Exception:
                 continue
     except Exception:
-        return {}
+        pass
+    finally:
+        if com_init:
+            try:
+                import pythoncom  # type: ignore
+
+                pythoncom.CoUninitialize()
+            except Exception:
+                pass
     return result
 
 
+def _is_external_usb_fixed_drive(letter: str, desc: dict, wmi_info: dict) -> bool:
+    """Decide whether a DRIVE_FIXED volume is an external USB SSD/HDD/NVMe enclosure.
+
+    Never returns True for the Windows system/boot drive.
+    """
+    sys_drive = _mount_letter(os.environ.get("SystemDrive", "C:"))
+    if letter and sys_drive and letter == sys_drive:
+        return False
+
+    info = wmi_info or {}
+    if info.get("is_system") or info.get("is_boot"):
+        return False
+
+    d = desc or {}
+    if d.get("bus_type") == BUS_TYPE_USB or d.get("adapter_bus_type") == BUS_TYPE_USB:
+        return True
+    if str(info.get("interface") or "").upper() == "USB":
+        return True
+    if info.get("msft_bus_type") == BUS_TYPE_USB:
+        return True
+    if info.get("pnp_is_usb"):
+        return True
+    return False
+
+
 def _usb_drive_letters_wmi() -> set[str] | None:
-    """Return drive letters attached to USB interface via WMI (backward-compatible helper)."""
+    """Return drive letters attached to USB bus via WMI/cfgmgr32 (backward-compatible helper)."""
     meta = _wmi_disk_metadata_by_letter()
     if not meta:
         return None
-    return {letter for letter, info in meta.items() if info.get("interface") == "USB"}
+    return {
+        letter
+        for letter, info in meta.items()
+        if _is_external_usb_fixed_drive(letter, {}, info)
+    }
 
 
 def _pick_hardware_serial(desc_serial: str, wmi_info: dict) -> str:
-    """Choose the best real hardware iSerial value across IOCTL and WMI sources."""
+    """Choose the best real hardware iSerial value across USB bridge, IOCTL, and WMI.
+
+    Prefers the USB bridge node's iSerial (from cfgmgr32 USB\\VID_...\\<iSerial>)
+    so USB-NVMe enclosures match Linux's /sys/block/sdX/.../idVendor/../serial.
+    """
+    info = wmi_info or {}
     for candidate in (
+        info.get("usb_parent_serial", ""),
         desc_serial,
-        (wmi_info or {}).get("serial", ""),
-        extract_pnp_usb_serial((wmi_info or {}).get("pnp_id", "")),
+        info.get("serial", ""),
+        extract_pnp_usb_serial(info.get("pnp_id", "")),
     ):
         cleaned = _clean_text(candidate)[:256]
         if cleaned and "&" not in cleaned:
@@ -632,8 +982,8 @@ def _resolve_partition_uuid(
 
     # Fallback / NTFS path: PARTUUID (matching Linux ID_PART_ENTRY_UUID)
     style = (part_info or {}).get("style", "")
-    gpt_guid = (part_info or {}).get("gpt_guid", "")
-    if style == "GPT" and is_valid_uuid(gpt_guid):
+    gpt_guid = (part_info or {}).get("gpt_guid", "") or (wmi_info or {}).get("msft_part_guid", "")
+    if (style == "GPT" or not style) and is_valid_uuid(gpt_guid):
         return gpt_guid.lower()
 
     part_num = (part_info or {}).get("partition_number", 0) or (wmi_info or {}).get("partition_number", 0)
@@ -655,7 +1005,7 @@ def _resolve_partition_uuid(
 
 
 def list_usb_devices_win() -> list[dict]:
-    """Detect attached USB drives on Windows with ETAP 3.0 metadata.
+    """Detect attached USB drives (including USB SSD/HDD/NVMe enclosures) on Windows.
 
     Returns a list of dicts (from UsbDevice.to_dict()). Drives with missing
     UUID or read errors are kept in the list with a user-facing `error` field
@@ -674,18 +1024,19 @@ def list_usb_devices_win() -> list[dict]:
     for p in psutil.disk_partitions(all=False):
         try:
             dtype = _drive_type(p.mountpoint)
-            desc = _query_storage_descriptor(p.mountpoint)
             letter = _mount_letter(p.mountpoint)
 
             if dtype == DRIVE_REMOVABLE:
-                pass
+                desc = _query_storage_descriptor(p.mountpoint)
             elif dtype == DRIVE_FIXED:
-                if desc.get("bus_type") == 7:
-                    pass  # USB SSD/HDD/NVMe enclosure
-                else:
+                sys_drive = _mount_letter(os.environ.get("SystemDrive", "C:"))
+                if letter and sys_drive and letter == sys_drive:
+                    continue
+                desc = _query_storage_descriptor(p.mountpoint)
+                if not _is_external_usb_fixed_drive(letter, desc, {}):
                     if wmi_meta is None:
                         wmi_meta = _wmi_disk_metadata_by_letter()
-                    if (wmi_meta.get(letter) or {}).get("interface") != "USB":
+                    if not _is_external_usb_fixed_drive(letter, desc, wmi_meta.get(letter) or {}):
                         continue
             else:
                 continue
@@ -693,6 +1044,10 @@ def list_usb_devices_win() -> list[dict]:
             if wmi_meta is None:
                 wmi_meta = _wmi_disk_metadata_by_letter()
             wmi_info = wmi_meta.get(letter) or {}
+
+            # Double-check system/boot guard even when IOCTL returned USB
+            if wmi_info.get("is_system") or wmi_info.get("is_boot"):
+                continue
 
             fstype = _clean_text(p.fstype).upper()
             label = ""

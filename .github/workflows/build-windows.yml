@@ -45,6 +45,7 @@ jobs:
             --collect-all PySide6.QtPrintSupport `
             --collect-all qrcode `
             --hidden-import PIL --hidden-import PIL.Image `
+            --hidden-import win32api --hidden-import win32file --hidden-import win32com.client --hidden-import pythoncom --hidden-import pywintypes `
             --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick `
             --exclude-module PySide6.QtQuickWidgets --exclude-module PySide6.Qt3DCore `
             --exclude-module PySide6.Qt3DRender --exclude-module PySide6.Qt3DInput `
