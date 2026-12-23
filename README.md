@@ -1,6 +1,6 @@
 # ETA USB Kaydedici (Windows)
 
-![ETA USB Kaydedici — Artık Windows'ta](assets/tanitim.png)
+![ETA USB Kaydedici (Windows) v2.0 — ETAP 3.0 Uyumlu](assets/tanitim.png)
 
 Pardus ETAP kullanılan etkileşimli tahtalarda USB bellekle oturum açmak için kullanılan **ETA USB Kaydedici'nin Windows sürümü**.
 
@@ -232,7 +232,7 @@ Zararlı tarafından gizlenen dosya ve klasörlerin gizli, salt okunur ve sistem
 
 Dosyalar isimsiz bir klasöre (Alt+0160 boşluk karakteri vb.) veya sürücü etiketiyle aynı isimli bir klasöre (örn. KINGSTON) taşınmışsa temizleme bitince bu klasörün içindekiler USB belleğin kök dizinine geri taşınır. Boş kalan zulalama klasörü silinir.
 
-Taşınmış `.credentials` dosyası da yeniden USB belleğin kök dizinine getirilir.
+Eski ETAP 2.x sürümlerinden kalan taşınmış `.credentials` dosyası varsa yine USB belleğin kök dizinine iade edilir (yeni ETAP 3.0 sisteminde bu dosya kullanılmaz).
 
 Programın tanımadığı `.exe` dosyaları otomatik olarak silinmez; yalnızca listelenir.
 
@@ -273,9 +273,7 @@ Temizlik tamamlandıktan sonra bilgisayarınızı yeniden başlatın.
 
 Ardından Windows Defender ile **Tam Tarama** yapmanız önerilir.
 
-USB belleği temizledikten sonra **USB Belleği Doğrula** ile tekrar kontrol edebilirsiniz.
-
-Kayıt sırasında oluşturulan `.credentials` dosyası ayrıca korumaya alınır. Bu koruma etkileşimli tahtanın dosyayı okumasını engellemez.
+USB belleği temizledikten sonra **USB Belleği Doğrula** ile ETAP 3.0 kayıt durumunu kontrol edebilirsiniz.
 
 ---
 
@@ -283,39 +281,27 @@ Kayıt sırasında oluşturulan `.credentials` dosyası ayrıca korumaya alını
 
 | Gördüğünüz mesaj | Anlamı ve çözümü |
 |---|---|
-| USB bulunamadı | USB bellek takılı değil. Belleği takıp **Yenile** düğmesine basın. |
-| Bağlı değil veya formatlanmamış | Bellek ham veya desteklenmeyen biçimde. **FAT32** olarak biçimlendirin. |
-| Seri numarası okunamadı | USB belleği başka bir porta takıp yeniden deneyin. Sorun devam ederse başka bir bellek kullanın. |
-| ISO yazdırılmış medya desteklenmez | Kurulum USB'si kullanılamaz. Standart bir USB bellek kullanın. |
-| Salt okunur | Bellekte fiziksel kilit varsa açın veya belleği FAT32 olarak biçimlendirin. |
-| EBA'ya ulaşılamadı | İnternet bağlantısını, bilgisayarın tarih ve saatini ve güvenlik duvarını kontrol edin. |
-| EBA oturumu geçersiz | Oturum süresi dolmuş. EBA penceresini kapatıp yeniden giriş yapın. |
-| USB parolası eşleşmedi | Parola adımını yeniden uygulayın. Sorun devam ederse EBA'ya MEBBİS ile giriş yapıp yeni USB şifresi alın. |
-| Silinecek kayıt yok | Bu TCKN'ye ait USB kaydı EBA'da yok. Normal durumdur, işlem yapmanıza gerek yok. |
-| Gönderilen bilgiler reddedildi (EBA.017) | Bilgileri kontrol edip yeniden deneyin. Aynı USB başka bir hesaba kayıtlıysa önce o kayıt silinmelidir. |
+| USB Bellek Takın | USB bellek takılı değil. Belleği takın; otomatik algılanmazsa **Yenile** düğmesine basın. |
+| Geçerli bir dosya sistemi UUID'si bulunamadı | Bellek biçimlendirilmemiş (RAW) veya desteklenmeyen yapıda. **FAT32**, **exFAT** veya bölümlendirilmiş (MBR/GPT) **NTFS** olarak biçimlendirin. |
+| USB bellek okunamadı | Belleği çıkarıp başka bir USB portuna takarak tekrar deneyin. Sorun sürerse Windows Disk Yönetimi'nden sürücü harfi ve bölüm durumunu kontrol edin. |
+| ISO yazdırılmış medya desteklenmez | Kurulum USB'si (CDFS/UDF) kullanılamaz. Standart bir USB bellek kullanın. |
+| Disk bölümsüz (superfloppy) görünüyor | ETAP 3.0 tahtaları yalnızca bölümlendirilmiş (MBR/GPT) USB bellekleri algılar. Diski standart bir bölüm tablosuyla biçimlendirin. |
+| Tarayıcı açılamadı | **Kopyala** düğmesiyle kayıt bağlantısını kopyalayıp Chrome/Edge adres çubuğuna yapıştırın. |
+| Bu USB bellek EBA'da kayıtlı değil | **EBA ile Eşleştir** düğmesine basarak açılan `usb-register.eba.gov.tr` sayfasında eşleştirmeyi tamamlayın. |
+| USB seri numarası eşleşmiyor (`serial_mismatch`) | Donanım seri numarası (`iSerial`) sunucudaki kayıtla uyuşmuyor. USB'yi yeniden eşleştirin. |
+| EBA'ya ulaşılamadı | İnternet bağlantısını, bilgisayarın tarih-saatini ve güvenlik duvarını kontrol edip tekrar deneyin. |
 
 ---
 
 # Güvenlik
 
-Parolanız USB belleğe açık olarak yazılmaz. Parolanın **karma (hash) değeri** saklanır.
+Yeni ETAP 3.0 mimarisinde **USB belleğe hiçbir parola, karma (hash) veya `.credentials` dosyası yazılmaz**. EBA ve e-Devlet girişi doğrudan tarayıcınız üzerinden resmi `https://usb-register.eba.gov.tr/` adresinde gerçekleştirilir; program parolanızı görmez ve saklamaz.
 
-Program EBA ile doğrudan iletişim kurar. Bilgileriniz başka bir sunucuya gönderilmez.
+Akıllı tahta yalnızca USB belleğin bölüm **UUID**'si ve donanım seri numarasını (**`iSerial`**) sunucudan doğrular. Bu sayede dosya kopyalayarak klonlama yapılamaz ve USB virüsleri kaydınızı bozamaz.
 
-USB belleğinizi kaybederseniz programı kullanarak EBA hesabınızdaki USB kaydını silebilirsiniz. Kayıt silindikten sonra USB belleği bulan kişi bu bellekle tahtada oturum açamaz.
+USB belleğinizi kaybederseniz bellek yanınızda olmasa bile üst çubuktaki **Kayıtlı USB'lerim** düğmesiyle EBA'daki eşleştirmeyi anında kaldırabilirsiniz.
 
-Program açılışta Windows'tan **yönetici onayı (UAC)** ister.
-
-Bunun nedeni bilgisayar genelindeki bazı zararlı kalıcılık noktalarının yalnızca yönetici yetkisiyle temizlenebilmesidir.
-
-Örneğin:
-
-- HKLM Run kayıtları
-- Tüm kullanıcıların Başlangıç klasörü
-
-yönetici yetkisi gerektirir.
-
-Yönetici onayı vermezseniz program yine açılır ancak bu alanlar yalnızca okunur olarak listelenir.
+Program normal kullanımda **yönetici yetkisi (UAC) istemeden** açılır. Yalnızca **Bilgisayarı Temizle** sırasında makine geneli kalıcılık noktaları (HKLM Run, tüm kullanıcıların Başlangıç klasörü) tespit edilirse isteğe bağlı yönetici onayı ister; onay vermezseniz bu alanlar salt okunur listelenir.
 
 ---
 
@@ -393,7 +379,7 @@ python -m PyInstaller --noconfirm --onefile --windowed --name "ETA-USB-Kaydedici
 ```
 
 > **Önemli Güvenlik Notu (Sungur & Yerel Ağ):**
-> Sungur filo sunucusu ile iletişimde OTP sırları ve yönetici erişim token'ı aktarılmaktadır. Bu sebeple açık/şifresiz veya güvensiz ortak Wi-Fi ağlarında kullanılmamalı, üretim ortamında mutlaka **HTTPS (TLS)** kullanılmalıdır. Token'lar yerel Windows kayıt defterinde **DPAPI** ile şifrelenerek korunur.
+> Sungur filo sunucusu ile iletişimde OTP sırları ve yönetici erişim token'ı aktarılmaktadır. Bu sebeple açık/şifresiz veya güvensiz ortak Wi-Fi ağlarında kullanılmamalı, üretim ortamında mutlaka **HTTPS (TLS)** kullanılmalıdır. Token'lar yerel `sungur.ini` dosyasında Windows **DPAPI** ile şifrelenerek korunur.
 
 > `pyinstaller` yerine `python -m PyInstaller` kullanabilirsiniz.
 >

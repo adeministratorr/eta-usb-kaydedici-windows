@@ -643,8 +643,10 @@ def _resolve_partition_uuid(
         if is_valid_uuid(mbr_uuid):
             return mbr_uuid
 
-    # Last resort: if FAT serial was non-zero on an unrecognized FS tag
-    if vol_serial_dw:
+    # Last resort: if FAT serial was non-zero on an unrecognized FS tag.
+    # Never fall back to 32-bit vol_serial_dw for NTFS: Linux eta-usb-login
+    # rejects 16-hex NTFS ID_FS_UUID and strictly expects GPT/MBR PARTUUID.
+    if vol_serial_dw and fs_upper != "NTFS":
         fat_uuid = format_win_uuid(vol_serial_dw)
         if is_valid_uuid(fat_uuid):
             return fat_uuid

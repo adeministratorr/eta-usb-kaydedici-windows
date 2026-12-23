@@ -182,6 +182,15 @@ def test_resolve_partition_uuid_fat_vs_ntfs():
     )
     assert ntfs_mbr_uuid == "1a2b3c4d-01"
 
+    # NTFS without readable PARTUUID must NOT fall back to truncated 32-bit vol_serial_dw
+    ntfs_no_partuuid = usb_manager_win._resolve_partition_uuid(
+        "NTFS",
+        0x223CF3F8,
+        {"style": "RAW", "partition_number": 0, "gpt_guid": ""},
+        {},
+    )
+    assert ntfs_no_partuuid == ""
+
 
 # --- ETAP 3.0 /api/usb-login verification ---
 
