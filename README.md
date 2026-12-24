@@ -66,6 +66,9 @@ ETAP 3.0 USB anahtar eşleştirme adımlarını, EBA mobil karekod doğrulaması
 | [![Windows'tan ETAP 3.0 USB Anahtar Nasıl Hazırlanır?](https://img.youtube.com/vi/PT-Xs-oyGew/maxresdefault.jpg)](https://youtu.be/PT-Xs-oyGew) | [![Pardus ETAP 3.0 USB Anahtar Nasıl Yapılır?](https://img.youtube.com/vi/gQODhoSozEk/maxresdefault.jpg)](https://youtu.be/gQODhoSozEk) |
 | [YouTube'da İzle (02:14)](https://youtu.be/PT-Xs-oyGew) — Kurulumsuz tek EXE, NTFS/NVMe desteği, `USB Belleği Doğrula` ve `Kayıtlı USB'lerim` | [YouTube'da İzle (01:54)](https://youtu.be/gQODhoSozEk) — Pardus menüsünden `ETA USB Kayıt`, 10 USB hakkı ve biçimlendirme çözümü |
 
+- **Yazılı Kurulum Rehberi ve Sürüm İncelemesi:** [ademyuce.tr — ETA USB Kaydedici (Windows) v2.0](https://ademyuce.tr/uygulamalar/eta-usb-kaydedici-windows-v2-etap-3/)
+- **Doğrudan Windows EXE İndir (Son Sürüm):** [ETA-USB-Kaydedici.exe](https://github.com/adeministratorr/eta-usb-kaydedici-windows/releases/latest/download/ETA-USB-Kaydedici.exe)
+
 ---
 
 # Kullanım
