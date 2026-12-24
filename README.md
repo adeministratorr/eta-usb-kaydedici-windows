@@ -57,6 +57,17 @@ EBA'ya e-Devlet veya MEBBİS üzerinden giriş yapabilirsiniz.
 
 ---
 
+# Video Rehberler
+
+ETAP 3.0 USB anahtar eşleştirme adımlarını, EBA mobil karekod doğrulamasını ve *"Bu USB başka bir hesapta kayıtlı"* uyarısının çözümünü aşağıdaki iki videodan izleyebilirsiniz:
+
+| Windows'tan USB Anahtar Hazırlama (v2.0) | Akıllı Tahtadan (Pardus ETAP 3.0) Kurulum |
+|---|---|
+| [![Windows'tan ETAP 3.0 USB Anahtar Nasıl Hazırlanır?](https://img.youtube.com/vi/PT-Xs-oyGew/maxresdefault.jpg)](https://youtu.be/PT-Xs-oyGew) | [![Pardus ETAP 3.0 USB Anahtar Nasıl Yapılır?](https://img.youtube.com/vi/gQODhoSozEk/maxresdefault.jpg)](https://youtu.be/gQODhoSozEk) |
+| [YouTube'da İzle (02:14)](https://youtu.be/PT-Xs-oyGew) — Kurulumsuz tek EXE, NTFS/NVMe desteği, `USB Belleği Doğrula` ve `Kayıtlı USB'lerim` | [YouTube'da İzle (01:54)](https://youtu.be/gQODhoSozEk) — Pardus menüsünden `ETA USB Kayıt`, 10 USB hakkı ve biçimlendirme çözümü |
+
+---
+
 # Kullanım
 
 ## 1. USB belleği EBA ile eşleştirme
